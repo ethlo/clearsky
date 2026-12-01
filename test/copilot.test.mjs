@@ -196,6 +196,19 @@ test('the chat panel talks to the local Copilot CLI with the chosen options', as
     assert.match(waitFeed, /answer=yes[\s\S]*info=.*Meanwhile/);
     assert.equal(waitEvs.filter((e) => e.type === 'done').length, 1, 'one end: its own');
     assert.equal(waitEvs.at(-1).type, 'done');
+    // Opening the chat shows its conversation as Clearsky kept it from its turns: no agent is
+    // started to replay it, and asking again with its stamp says it is the same.
+    const histRes = await fetch(`${base}/api/copilot/sessions/acp-session-1`);
+    assert.match(histRes.headers.get('server-timing'), /^cached/);
+    const kept = await histRes.json();
+    assert.deepEqual(kept.messages.filter((m) => m.role === 'me').slice(-2).map((m) => m.text), ['Again', 'Meanwhile']);
+    const lastAnswer = kept.messages.at(-1);
+    assert.equal(lastAnswer.role, 'cp');
+    assert.match(lastAnswer.segs.filter((g) => g.type === 'text').map((g) => g.text).join(''), /info=.*Meanwhile[\s\S]*answer=yes/);
+    const step = lastAnswer.segs.find((g) => g.type === 'tool');
+    assert.ok(step.status === 'completed' && step.start && step.end, 'steps keep their times');
+    assert.match(kept.stamp, /^live-/);
+    assert.equal((await (await fetch(`${base}/api/copilot/sessions/acp-session-1?have=${kept.stamp}`)).json()).same, true);
     assert.equal((await ask0(`${base}/api/copilot/stop`, { chat: 'nope-0000' })).status, 200);
   }
 
