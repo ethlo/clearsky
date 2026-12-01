@@ -163,6 +163,17 @@ test('the chat panel talks to the local Copilot CLI with the chosen options', as
     let feed = '';
     while (!feed.includes('"permission"')) feed += new TextDecoder().decode((await lr.read()).value);
     const q = JSON.parse(feed.split('\n').find((l) => l.includes('"permission"')));
+    // Coming back shows what the turn said before you left, not only what comes after.
+    assert.match(feed.slice(0, feed.indexOf('"permission"')), /info=.*Again/, 'the turn so far is replayed');
+    // A message sent while the turn still runs shows that turn going on (it used to say only
+    // "Thinking" until the turn ended), then gets its own answer.
+    const waitRes = await ask({ message: 'Meanwhile', session: 'acp-session-1', resume: true, permission: 'ask' });
+    const wr = waitRes.body.getReader();
+    let waitFeed = '';
+    while (!waitFeed.includes('"permission"')) waitFeed += new TextDecoder().decode((await wr.read()).value);
+    assert.match(waitFeed, /still on its last turn/);
+    assert.match(waitFeed, /info=.*Again/);
+    assert.ok(!/"type":"done"/.test(waitFeed));
     // A chat waiting on your OK holds up a restart, and the restart note names it.
     const rs = await (await fetch(`${base}/api/restart`)).json();
     assert.deepEqual(rs.busy.map((c) => [c.id, c.status]), [['acp-session-1', 'needs-you']]);
@@ -172,6 +183,19 @@ test('the chat panel talks to the local Copilot CLI with the chosen options', as
     for (;;) { const { value, done } = await lr.read(); if (done) break; feed += new TextDecoder().decode(value); }
     assert.match(feed, /answer=yes/);
     assert.match(feed, /"type":"done"/);
+    // The waiting message saw the first turn end, then its own turn ran (and asked in turn).
+    let waitEvs = [];
+    for (;;) {
+      const { value, done } = await wr.read();
+      if (done) break;
+      waitFeed += new TextDecoder().decode(value);
+      waitEvs = waitFeed.trim().split('\n').map((l) => JSON.parse(l));
+      const own = waitEvs.filter((e) => e.type === 'permission' && e.id !== q.id).at(-1);
+      if (own && !own.sent) { own.sent = true; await ask0(`${base}/api/copilot/permission`, { chat: 'acp-session-1', id: own.id, option: 'yes' }); }
+    }
+    assert.match(waitFeed, /answer=yes[\s\S]*info=.*Meanwhile/);
+    assert.equal(waitEvs.filter((e) => e.type === 'done').length, 1, 'one end: its own');
+    assert.equal(waitEvs.at(-1).type, 'done');
     assert.equal((await ask0(`${base}/api/copilot/stop`, { chat: 'nope-0000' })).status, 200);
   }
 
