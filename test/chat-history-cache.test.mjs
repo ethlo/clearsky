@@ -73,3 +73,17 @@ test('a chat counts as cached only while its kept copy is current', async () => 
   await copilotHistory(null, 'chat-eeee', '', { stamp: 'old', load: async () => [] });
   assert.deepEqual(cachedHistories(), []);
 });
+
+test('a chat on a turn here answers with what was read before, without starting a second agent', async () => {
+  forgetHistories();
+  let reads = 0;
+  const load = async () => { reads++; return [{ role: 'me', text: `hi ${reads}` }]; };
+  await copilotHistory(null, 'chat-busy', '/w', { stamp: 's1', load });
+  const b = await copilotHistory(null, 'chat-busy', '/w', { stamp: 's2', load, busy: true });
+  assert.deepEqual([b.read, b.stamp, b.messages[0].text, reads], [false, 's1', 'hi 1', 1]);
+  // Once the turn is over, the grown log is read again.
+  const c = await copilotHistory(null, 'chat-busy', '/w', { stamp: 's2', load });
+  assert.deepEqual([c.read, c.messages[0].text], [true, 'hi 2']);
+  // Never read before: read now, busy or not.
+  assert.equal((await copilotHistory(null, 'chat-new0', '/w', { stamp: 's1', load, busy: true })).read, true);
+});
