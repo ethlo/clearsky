@@ -921,14 +921,29 @@ document.addEventListener('click', async (e) => {
   setTimeout(() => { b.innerHTML = icon('copy', 13); b.title = 'Copy'; }, 1500);
 });
 
+// The chat follows new output only while you are at (or near) the bottom. Scrolled up to read,
+// it stays where you are and a "New messages" button takes you down when you want.
+const atBottom = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+function followLog(stick) {
+  const log = $('#chat-log');
+  if (stick) log.scrollTop = log.scrollHeight;
+  $('#chat-jump').hidden = stick || atBottom(log);
+}
+const logToBottom = () => followLog(true);
+// Call before changing the log, then pass the answer to followLog after.
+const logAtBottom = () => atBottom($('#chat-log'));
+$('#chat-log').addEventListener('scroll', () => { if (logAtBottom()) $('#chat-jump').hidden = true; }, { passive: true });
+$('#chat-jump').addEventListener('click', () => { const log = $('#chat-log'); log.scrollTo({ top: log.scrollHeight, behavior: 'smooth' }); $('#chat-jump').hidden = true; });
+
 function addMsg(cls, html) {
   const log = $('#chat-log');
+  const stick = cls === 'me' || atBottom(log);
   log.querySelector('.chat-empty')?.remove();
   const el = document.createElement('div');
   el.className = `msg ${cls}`;
   el.innerHTML = html;
   log.append(el);
-  log.scrollTop = log.scrollHeight;
+  followLog(stick);
   return el;
 }
 
@@ -981,6 +996,7 @@ function newChat() {
   showHistory(false);
   $('#chat-log').innerHTML = `<div class="chat-empty">Ask about your PRs, tickets and meetings. ${agentNow()} sees what's on your dashboard
     when the chat starts, and runs on your machine with your own ${agentNow()} login.</div>`;
+  $('#chat-jump').hidden = true;
   chatSub();
 }
 
@@ -1163,7 +1179,7 @@ function showSession(h) {
     frag.append(el);
   }
   log.append(frag);
-  log.scrollTop = log.scrollHeight;
+  logToBottom();
   if (!h.messages.length && !h.busy) addMsg('cp', '<span class="perm-done">Nothing said in this session yet. Carry on below.</span>');
   rememberChat();
   remember(h.id, h.cwd);
@@ -1187,6 +1203,7 @@ async function openSession(id, cwd) {
     chat.title = recentChats.find((r) => r.id === id)?.title || (cpLinks.live || []).find((x) => x.id === id)?.title || null;
     chat.items = []; chat.cwd = cwd || null;
     $('#chat-log').innerHTML = '<span class="typing">Opening session</span>';
+    $('#chat-jump').hidden = true;
   }
   chatSub();
   try {
@@ -1382,7 +1399,7 @@ async function send(text, extra = {}) {
   const out = addMsg('cp', '<span class="typing">Thinking</span>');
   const segs = [];
   out.segs = segs;
-  const draw = () => { out.innerHTML = renderAnswer(segs, !ended) || '<span class="typing">Thinking</span>'; $('#chat-log').scrollTop = $('#chat-log').scrollHeight; drawCtx(); };
+  const draw = () => { const stick = logAtBottom(); out.innerHTML = renderAnswer(segs, !ended) || '<span class="typing">Thinking</span>'; followLog(stick); drawCtx(); };
   const apply = (e) => {
     const last = segs.at(-1);
     e.at ||= Date.now(); segs.moved = e.at;
@@ -1466,7 +1483,7 @@ async function attachLive(id) {
   const out = addMsg('cp', '<span class="typing">Still working</span>');
   const segs = [];
   out.segs = segs;
-  const draw = () => { out.innerHTML = renderAnswer(segs, !done) || '<span class="typing">Still working</span>'; $('#chat-log').scrollTop = $('#chat-log').scrollHeight; drawCtx(); };
+  const draw = () => { const stick = logAtBottom(); out.innerHTML = renderAnswer(segs, !done) || '<span class="typing">Still working</span>'; followLog(stick); drawCtx(); };
   const ctrl = new AbortController();
   const view = chat.view;
   chat.stop = () => ctrl.abort();
@@ -1927,7 +1944,7 @@ async function openRewind() {
   let d;
   try { d = await getJson(`/api/copilot/checkpoints?chat=${encodeURIComponent(chat.session)}`); } catch (e) { el.querySelector('.rewind-n').textContent = e.message; return; }
   el.querySelector('.rewind').outerHTML = rewindCard(d);
-  $('#chat-log').scrollTop = $('#chat-log').scrollHeight;
+  logToBottom();
 }
 function rewindCard(d) {
   const list = d.checkpoints || [];

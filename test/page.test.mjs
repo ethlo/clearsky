@@ -262,6 +262,29 @@ test('every view renders without page errors', { skip: !chromium && 'Playwright 
   await page.waitForFunction(() => !document.querySelector('#start-dlg[open]'));
   await page.waitForFunction(() => /only the backend part/.test(document.querySelector('#chat-log').innerText), null, { timeout: 10_000 });
   assert.match(await page.locator('#chat-log .msg.me').last().innerText(), /\/standup only the backend part/);
+  // Scrolled up to read: new output doesn't pull the chat down, a button offers the way down.
+  await page.waitForFunction(() => document.querySelector('#chat-send').dataset.state === 'send', null, { timeout: 10_000 });
+  const scroll = await page.evaluate(async () => {
+    const log = document.querySelector('#chat-log'), jump = document.querySelector('#chat-jump');
+    for (let i = 0; i < 40; i++) addMsg('cp', `filler ${i}<br>more<br>lines`);
+    const filled = log.scrollHeight - log.scrollTop - log.clientHeight;
+    log.scrollTop = 0; await new Promise((r) => setTimeout(r, 50));
+    addMsg('cp', 'arrived while reading');
+    return { filled, kept: log.scrollTop, shown: !jump.hidden };
+  });
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/chat-jump.png` });
+  Object.assign(scroll, await page.evaluate(async () => {
+    const log = document.querySelector('#chat-log'), jump = document.querySelector('#chat-jump');
+    jump.click(); log.scrollTop = log.scrollHeight; await new Promise((r) => setTimeout(r, 50));
+    const hidden = jump.hidden;
+    addMsg('cp', 'arrived at the bottom');
+    return { hidden, followed: log.scrollHeight - log.scrollTop - log.clientHeight, stillHidden: jump.hidden };
+  }));
+  assert.ok(scroll.filled < 48, 'at the bottom the chat follows new messages');
+  assert.equal(scroll.kept, 0, 'scrolled up, the position is kept');
+  assert.ok(scroll.shown, 'the New messages button shows');
+  assert.ok(scroll.hidden && scroll.stillHidden, 'back at the bottom the button goes');
+  assert.ok(scroll.followed < 48, 'back at the bottom it follows again');
   // Esc cancels: no chat starts.
   await page.goto(`${base}/#inbox`);
   await page.waitForSelector('#list li.r');
