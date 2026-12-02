@@ -146,9 +146,9 @@ test('the acli door is for Jira, and reads files only from the chat\'s folders',
   const work = join(dir, 'work'); mkdirSync(work);
   writeFileSync(join(work, 'ticket.txt'), 'Summary\n\nText');
   writeFileSync(join(dir, 'secret.txt'), 'not the chat\'s');
-  const seen = [];
+  const seen = [], asked = [];
   const run = (bin, argv, opts, cb) => { seen.push(argv.join(' ')); cb(null, 'ok\n', ''); };
-  const server = serveBroker({ path, run, where: (key) => (key === 'k1' ? [work] : null), ask: async () => true });
+  const server = serveBroker({ path, run, where: (key) => (key === 'k1' ? [work] : null), ask: async (q) => { asked.push(q.argv.join(' ')); return true; } });
   await new Promise((r) => server.once('listening', r));
   const bin = fileURLToPath(new URL('../scripts/sandbox-bin/acli', import.meta.url));
   const go = (args) => new Promise((r) => execFile(process.execPath, [bin, ...args],
@@ -161,5 +161,9 @@ test('the acli door is for Jira, and reads files only from the chat\'s folders',
     const agent = await go(['rovodev', 'run', 'view this']);
     assert.equal(agent.code, 1); assert.match(agent.err, /acli jira/);
     assert.equal(seen.length, 1, 'only the chat\'s own file reached acli');
+    // Refused before its card: you aren't asked about a ticket that can't go, then asked again.
+    const desc = await go(['jira', 'workitem', 'create', '--project', 'ABC', '--summary', 'S', '--description-file', join(dir, 'secret.txt')]);
+    assert.equal(desc.code, 1); assert.match(desc.err, /only from this chat's folders and \$TMPDIR/);
+    assert.equal(asked.length, 1, 'only the command with the chat\'s own file asked');
   } finally { server.close(); }
 });
