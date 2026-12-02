@@ -96,3 +96,47 @@ test('through the door: the card\'s answer decides the project and version, Deny
     assert.equal(seen.length, before);
   } finally { server.close(); }
 });
+
+test('in Ask mode a step that only creates a ticket isn\'t asked about twice: the ticket card asks', async () => {
+  const { ticketCreateStep, shellWords } = await import('../lib/new-ticket.mjs');
+  assert.ok(ticketCreateStep('acli jira workitem create --project PAY --summary "Fix it; now & then"'));
+  assert.ok(ticketCreateStep("cd ~/dev/pay && acli jira workitem create -p PAY -s 'Fix it'"));
+  assert.ok(ticketCreateStep('/usr/local/bin/acli jira workitem create -s x'));
+  assert.ok(ticketCreateStep('ticket new --title "Fix it" --project PAY'));
+  assert.ok(!ticketCreateStep('ticket new --title "Fix it"', 'github'), 'GitHub issues have no ticket card');
+  assert.ok(!ticketCreateStep('acli jira workitem create -s x && git push'), 'another command after it');
+  assert.ok(!ticketCreateStep('acli jira workitem create -s x; rm -rf ~'));
+  assert.ok(!ticketCreateStep('acli jira workitem create -s x | tee out'));
+  assert.ok(!ticketCreateStep('acli jira workitem create -s x > out'));
+  assert.ok(!ticketCreateStep('acli jira workitem create -s "$(cat secret)"'));
+  assert.ok(!ticketCreateStep('acli jira workitem create -s `id`'));
+  assert.ok(!ticketCreateStep('acli jira workitem create --generate-json'));
+  assert.ok(!ticketCreateStep('acli jira workitem transition --key PAY-1 --status Done'));
+  assert.ok(!ticketCreateStep('acli jira workitem create -s "unclosed'));
+  assert.deepEqual(shellWords(`a 'b c' "d \\"e\\"" f\\ g`), ['a', 'b c', 'd "e"', 'f g']);
+});
+
+test('a card goes when the command waiting on it gives up, so a retry doesn\'t leave two', async () => {
+  const { brokerAsk } = await import('../lib/app/chat-gate.mjs');
+  const { acpChats } = await import('../lib/app/chat-env.mjs');
+  const events = [];
+  const c = { agent: { brokerKey: 'k-gone' }, mode: 'ask', cwd: tmpdir(), jira: new Set(), waiting: new Map(), pending: new Map(), emit: (e) => events.push(e) };
+  acpChats.set('gone-chat', c);
+  try {
+    const ac = new AbortController();
+    const asked = brokerAsk({ key: 'k-gone', tool: 'outside', argv: ['./mvnw', 'verify'], cwd: tmpdir(), signal: ac.signal });
+    assert.equal(c.pending.size, 1);
+    ac.abort();
+    assert.equal(await asked, false);
+    assert.equal(c.pending.size, 0); assert.equal(c.waiting.size, 0);
+    assert.equal(events.at(-1).type, 'permission-done'); assert.ok(events.at(-1).expired);
+    // Answered before: giving up afterwards changes nothing.
+    const ac2 = new AbortController();
+    const second = brokerAsk({ key: 'k-gone', tool: 'outside', argv: ['ls'], cwd: tmpdir(), signal: ac2.signal });
+    const [id, answer] = [...c.waiting][0];
+    c.waiting.delete(id); answer({ optionId: 'allow' }); // as the answer's route does
+    ac2.abort();
+    assert.equal(await second, true);
+    assert.ok(!events.some((e) => e.type === 'permission-done' && e.id === id));
+  } finally { acpChats.delete('gone-chat'); }
+});
