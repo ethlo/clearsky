@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { copilotHistory, historyStamp, forgetHistories, cachedHistories } from '../lib/app/chat-sessions.mjs';
+import { copilotHistory, historyStamp, forgetHistories, cachedHistories, keepHistory } from '../lib/app/chat-sessions.mjs';
+
+process.env.CLEARSKY_CHAT_CACHE = mkdtempSync(join(tmpdir(), 'clearsky-chats-'));
 
 test('a chat is read once until its stamp changes', async () => {
   forgetHistories();
@@ -20,11 +22,11 @@ test('a chat is read once until its stamp changes', async () => {
   const c = await copilotHistory(null, 'chat-aaaa', '/w', { stamp: 's2', load });
   assert.equal(c.read, true);
   assert.equal(c.messages[0].text, 'hi 2');
-  // Another folder is another read; no stamp is never kept.
-  await copilotHistory(null, 'chat-aaaa', '/other', { stamp: 's2', load });
+  // Another folder finds the same conversation (on disk); no stamp is never kept.
+  assert.equal((await copilotHistory(null, 'chat-aaaa', '/other', { stamp: 's2', load })).read, false);
   await copilotHistory(null, 'chat-aaaa', '/w', { stamp: null, load });
   await copilotHistory(null, 'chat-aaaa', '/w', { stamp: null, load });
-  assert.equal(reads, 5);
+  assert.equal(reads, 4);
 });
 
 test('two opens at once start the agent once', async () => {
@@ -72,4 +74,40 @@ test('a chat counts as cached only while its kept copy is current', async () => 
   // Kept under a stamp that is no longer the chat's own: cold.
   await copilotHistory(null, 'chat-eeee', '', { stamp: 'old', load: async () => [] });
   assert.deepEqual(cachedHistories(), []);
+});
+
+test('a chat on a turn here answers with what was read before, without starting a second agent', async () => {
+  forgetHistories();
+  let reads = 0;
+  const load = async () => { reads++; return [{ role: 'me', text: `hi ${reads}` }]; };
+  await copilotHistory(null, 'chat-busy', '/w', { stamp: 's1', load });
+  const b = await copilotHistory(null, 'chat-busy', '/w', { stamp: 's2', load, busy: true });
+  assert.deepEqual([b.read, b.stamp, b.messages[0].text, reads], [false, 's1', 'hi 1', 1]);
+  // Once the turn is over, the grown log is read again.
+  const c = await copilotHistory(null, 'chat-busy', '/w', { stamp: 's2', load });
+  assert.deepEqual([c.read, c.messages[0].text], [true, 'hi 2']);
+  // Never read before: read now, busy or not.
+  assert.equal((await copilotHistory(null, 'chat-new0', '/w', { stamp: 's1', load, busy: true })).read, true);
+});
+
+test('a conversation read before survives a restart until its log changes', async () => {
+  forgetHistories();
+  let reads = 0;
+  const load = async () => { reads++; return [{ role: 'me', text: `hi ${reads}` }]; };
+  await copilotHistory(null, 'chat-disk1', '/w', { stamp: 's1', load });
+  forgetHistories(); // as after a restart
+  const again = await copilotHistory(null, 'chat-disk1', '/w', { stamp: 's1', load });
+  assert.deepEqual([again.read, again.messages[0].text, reads], [false, 'hi 1', 1]);
+  forgetHistories();
+  assert.equal((await copilotHistory(null, 'chat-disk1', '/w', { stamp: 's2', load })).read, true);
+  assert.equal(reads, 2);
+});
+
+test('a chat that ran here is kept as its turns built it', async () => {
+  forgetHistories();
+  keepHistory('chat-ran1', '/w', [{ role: 'me', text: 'go' }, { role: 'cp', segs: [{ type: 'text', text: 'done' }] }], 's9');
+  forgetHistories();
+  let reads = 0;
+  const h = await copilotHistory(null, 'chat-ran1', '/other', { stamp: 's9', load: async () => { reads++; return []; } });
+  assert.deepEqual([h.read, h.messages[1].segs[0].text, reads], [false, 'done', 0]);
 });

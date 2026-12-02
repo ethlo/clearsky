@@ -353,7 +353,10 @@ function followAutoTurn() {
   const me = (cpLinks.live || []).find((x) => x.id === chat.session);
   if (!me?.here || (me.status !== 'working' && me.status !== 'needs-you')) return;
   chat.following = true;
-  openSession(chat.session, chat.cwd).finally(() => { chat.following = false; });
+  // The chat is on screen already: follow the new turn below it (it replays what it said so far),
+  // rather than reading the whole chat again first. That read starts a second agent on a busy
+  // session and can take half a minute, with nothing of the turn shown meanwhile.
+  attachLive(chat.session).finally(() => { chat.following = false; });
 }
 let jobsData = null, jobsFor = null, jobsAt = 0;
 async function drawJobs() {
@@ -1217,8 +1220,16 @@ async function openSession(id, cwd) {
     const fresh = h.same ? { ...had, ...h, messages: had.messages } : h;
     delete fresh.same;
     keepHistory(fresh);
-    // Changed, and you haven't started a turn on the old one meanwhile: draw it again.
-    if (!h.same && (drawn < 0 || (!chat.stop && $('#chat-log').childElementCount === drawn))) drawn = showSession(fresh);
+    // Changed, and you haven't started a turn meanwhile: draw it again. A turn you started while
+    // it loaded keeps the log; drawing over it would leave that turn's answer off the page.
+    if (!h.same && !chat.stop && (drawn < 0 || $('#chat-log').childElementCount === drawn)) drawn = showSession(fresh);
+    else if (!h.same && chat.stop && drawn < 0) {
+      // You sent a message before the chat had loaded: its history goes above that turn.
+      const live = [...$('#chat-log').children].filter((el) => el.classList.contains('msg'));
+      drawn = showSession(fresh);
+      $('#chat-log').append(...live);
+      $('#chat-log').scrollTop = $('#chat-log').scrollHeight;
+    }
     else if (h.same) chat.title = fresh.title || chat.title;
     if (fresh.busy && !chat.stop) attachLive(fresh.id);
   } catch (e) {
@@ -1408,7 +1419,7 @@ async function send(text, extra = {}) {
     else if (e.type === 'plan') planEvent(segs, e);
     else if (e.type === 'permission' || e.type === 'error') segs.push(e);
     // Answered in another chat (a GitHub change asks in every sandboxed chat that's working).
-    else if (e.type === 'permission-done') { const g = segs.find((x) => x.type === 'permission' && x.id === e.id); if (g && !g.answered) g.answered = e.expired ? 'Not answered before the turn ended' : 'Answered'; }
+    else if (e.type === 'permission-done') { const g = segs.find((x) => x.type === 'permission' && x.id === e.id); if (g && !g.answered) g.answered = e.expired ? e.note || 'Not answered before the turn ended' : 'Answered'; }
     else if (e.type === 'agent') { if (here()) { chat.agent = e.name; drawAgent(); } }
     else if (e.type === 'session') { if (here()) { chat.session = e.id; rememberChat(); } rememberMode(e.id, mine.mode); mine.id = e.id; remember(e.id, chat.cwd, mine.title); if (extra.taskKey) markTask(extra.taskKey, { where: 'new', id: e.id }); drawTabs(); }
     else if (e.type === 'commands' && chat.info) chat.info.commands = e.commands;
@@ -1509,7 +1520,7 @@ async function attachLive(id) {
         else if (e.type === 'tool') toolEvent(segs, e);
         else if (e.type === 'plan') planEvent(segs, e);
         else if (e.type === 'permission' || e.type === 'error') segs.push(e);
-        else if (e.type === 'permission-done') { const g = segs.find((x) => x.type === 'permission' && x.id === e.id); if (g && !g.answered) g.answered = e.expired ? 'Not answered before the turn ended' : 'Answered'; }
+        else if (e.type === 'permission-done') { const g = segs.find((x) => x.type === 'permission' && x.id === e.id); if (g && !g.answered) g.answered = e.expired ? e.note || 'Not answered before the turn ended' : 'Answered'; }
         else if (e.type === 'note') { segs.push({ type: 'note', text: e.text, at: e.at }); if (/^(GitHub|Jira):/.test(e.text)) setTimeout(drawChanges, 300); }
         else if (e.type === 'done') done = true;
       }
