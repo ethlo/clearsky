@@ -72,6 +72,9 @@ test("the VM gets the copy with srt's stand-ins, and Node trusts Clearsky's CA",
   const e = npmExports({ env: v.env, ca: true });
   assert.match(e, / CLEARSKY_NPM_0='fake_value_1'/);
   assert.match(e, /NODE_EXTRA_CA_CERTS=\/usr\/local\/share\/ca-certificates\/clearsky-sandbox\.crt/);
+  assert.ok(!e.includes('CLEARSKY_NPM_DOCKER'));
+  const d = npmExports({ env: v.env, ca: true, rc: true });
+  assert.match(d, /CLEARSKY_NPM_DOCKER='-v \/home\/\w+\/\.npmrc:\/clearsky\/npmrc:ro -e NPM_CONFIG_USERCONFIG=\/clearsky\/npmrc -e CLEARSKY_NPM_0 -v \S+clearsky-sandbox\.crt:\/clearsky\/ca\.crt:ro -e NODE_EXTRA_CA_CERTS=\/clearsky\/ca\.crt'/);
   assert.equal(npmExports({}), '');
   assert.equal(vmNpm(null), null);
 });
