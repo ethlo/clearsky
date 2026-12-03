@@ -105,3 +105,13 @@ test('moves show in the timeline', () => {
   const t = timelineOf([{ at: '1', where: 'move', from: 'fix', to: 'ready', note: null, skipCheck: true }]);
   assert.deepEqual(t, [{ at: '1', kind: 'move', from: 'fix', to: 'ready', note: null, skipCheck: true }]);
 });
+
+test('a chat is a talk unless it was started on a ticket or PR, or you made it a task', async () => {
+  const { kindOf } = await import('../lib/tasks.mjs');
+  assert.equal(kindOf({}), 'talk');
+  assert.equal(kindOf({ refs: ['issue:PAY-1'] }), 'task');
+  assert.equal(kindOf({ refs: ['pr:acme/app#5'] }), 'task');
+  assert.equal(kindOf({ refs: ['gh:acme/app#7'] }), 'task');
+  assert.equal(kindOf({ explicit: 'task' }), 'task');
+  assert.equal(kindOf({ explicit: 'talk', refs: ['issue:PAY-1'] }), 'talk', 'your choice wins');
+});

@@ -21,7 +21,7 @@ const READS = {
   '/api/actions': ['actions'], '/api/agent-log': ['writes'], '/api/attention': ['lastPoll', 'dataVersion', 'items'], '/api/branches': ['branches'],
   '/api/builds': ['repos', 'checkedAt'], '/api/copilot': ['available', 'cwd', 'skills', 'agent', 'agents', 'commands'],
   '/api/copilot/chat': ['running', 'busy', 'sandboxed'], '/api/copilot/checkpoints': ['checkpoints', 'busy'], '/api/copilot/files': ['files'], '/api/copilot/jobs': ['jobs', 'watchdog'],
-  '/api/copilot/links': ['links', 'live', 'actions', 'tasks'], '/api/tasks': ['tasks', 'stages', 'moves'], '/api/copilot/map': ['chats'], '/api/copilot/memory': ['path', 'text', 'max'],
+  '/api/copilot/links': ['links', 'live', 'actions', 'tasks', 'kinds'], '/api/tasks': ['tasks', 'stages', 'moves'], '/api/copilot/map': ['chats'], '/api/copilot/memory': ['path', 'text', 'max'],
   '/api/copilot/sessions': ['cwd', 'sessions'], '/api/copilot/usage': ['total', 'today', 'week', 'month'], '/api/dismissed': ['dismissed', 'muted'],
   '/api/doctor': ['checks', 'ready', 'platform', 'tracker'], '/api/handoffs': ['handoffs', 'sandbox'], '/api/jira/projects': ['projects', 'starred'],
   '/api/jira/starred': ['starred'], '/api/links': ['groups'], '/api/modules': ['modules'], '/api/notifications/log': ['log', 'pollMinutes'],
@@ -40,7 +40,7 @@ const NEEDS = { '/api/copilot/change': 400, '/api/copilot/file': 404, '/api/copi
 
 // Changes: POST only, and only with the page's token.
 const WRITES = ['/api/calendar/hidden', '/api/copilot', '/api/copilot/attach', '/api/copilot/close', '/api/copilot/folders', '/api/copilot/jobs/stop',
-  '/api/copilot/memory', '/api/copilot/permission', '/api/copilot/rename', '/api/copilot/rewind', '/api/copilot/stop', '/api/copilot/watchdog', '/api/demo/start', '/api/demo/stop',
+  '/api/copilot/memory', '/api/copilot/permission', '/api/copilot/rename', '/api/copilot/rewind', '/api/copilot/kind', '/api/copilot/stop', '/api/copilot/watchdog', '/api/demo/start', '/api/demo/stop',
   '/api/dismiss', '/api/handoffs', '/api/jira/star', '/api/links', '/api/links/import', '/api/login/github', '/api/login/jira', '/api/mute', '/api/open',
   '/api/plugins/add', '/api/plugins/check', '/api/plugins/preview', '/api/plugins/remove', '/api/plugins/update', '/api/pr/merge', '/api/push/test', '/api/pr/request-review',
   '/api/read', '/api/restart', '/api/schedules', '/api/settings', '/api/team/join', '/api/team/scaffold', '/api/vm/close', '/api/vm/open', '/api/vm/stop', '/api/vms/image-cache/purge',
@@ -132,4 +132,11 @@ test('a task moves only where the moves table allows', async () => {
   assert.equal(ok.status, 200);
   const t = (await (await fetch(`${base}/api/tasks`)).json()).tasks.find((x) => x.id === 'demo-pay412-refunds');
   assert.equal(t.stage, 'ready');
+});
+
+test('a chat can be made a task or a talk', async () => {
+  const kind = (body) => fetch(`${base}/api/copilot/kind`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-clearsky-token': csrf }, body: JSON.stringify(body) });
+  assert.equal((await (await kind({ chat: 'abcdefgh-1234', kind: 'task' })).json()).kind, 'task');
+  assert.equal((await (await kind({ chat: 'abcdefgh-1234', kind: 'talk' })).json()).kind, 'talk');
+  assert.equal((await kind({ chat: 'abcdefgh-1234', kind: 'other' })).status, 400);
 });
