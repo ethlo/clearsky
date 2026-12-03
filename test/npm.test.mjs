@@ -75,3 +75,16 @@ test("the VM gets the copy with srt's stand-ins, and Node trusts Clearsky's CA",
   assert.equal(npmExports({}), '');
   assert.equal(vmNpm(null), null);
 });
+
+test('a login on a line npm cannot read (settings run together) never reaches the copy', () => {
+  const rc = 'always-auth=true //npm.acme.example/repo/:_auth=c2VjcmV0 registry=https://npm.acme.example/repo/\n';
+  const { logins } = npmLogins(rc, {});
+  assert.deepEqual(logins, []);
+  const out = sandboxNpmrc(rc, []);
+  assert.ok(!out.includes('c2VjcmV0'));
+  const home = mkdtempSync(join(tmpdir(), 'npm-one-'));
+  writeFileSync(join(home, '.npmrc'), rc);
+  const n = npmSandbox({ home, out: join(home, 'out'), env: {} });
+  assert.equal(n.hidden, 1);
+  assert.ok(!readFileSync(n.npmrc, 'utf8').includes('c2VjcmV0'));
+});
