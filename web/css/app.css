@@ -561,6 +561,8 @@ a.ref:hover { border-bottom-style: solid; }
 .vm-port { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .vm-port code { font-weight: 600; min-width: 42px; }
 .vm-port span { color: var(--text-2); font-size: 11px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vm-port-note { font-size: 11px; color: var(--text-2); margin: 0 0 4px 50px; }
+.vm-port-note code { font-size: 11px; }
 .vm-port a { font-size: 11.5px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
 .vm-note { color: var(--text-2); }
 .vm-log { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; font-size: 11.5px; display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--line); padding-top: 4px; }
