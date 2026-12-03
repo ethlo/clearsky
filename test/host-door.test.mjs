@@ -294,3 +294,19 @@ test('redact: token shapes anywhere, form fields, a value cut at the preview end
   assert.equal(redact('{"access_token":"abcdef'), '{"access_token":"(hidden, 6 characters)');
   assert.equal(redact('{"name":"token","tokens":3}'), '{"name":"token","tokens":3}');
 });
+
+test('a host a chat\'s VM asks for while the chat isn\'t working asks that chat, instead of a silent no', async () => {
+  const vmChat = chat('vm');
+  const asked = [];
+  const d = new HostDoor({
+    chats: ({ host } = {}) => (host === 'sso.example.test' ? [vmChat] : []),
+    ask: async (card, cs) => { asked.push(cs.map((c) => c.id)); return 'chat'; },
+    always: () => [], addAlways: () => {},
+  });
+  assert.equal(await d.decide({ host: 'other.example.test', port: 443 }), false, 'nobody asked for it: no card');
+  assert.equal(asked.length, 0);
+  assert.equal(await d.decide({ host: 'sso.example.test', port: 443 }), true);
+  assert.deepEqual(asked, [['vm']]);
+  assert.equal(await d.decide({ host: 'sso.example.test', port: 443 }), true, 'allowed in that chat: no second card');
+  assert.equal(asked.length, 1);
+});
