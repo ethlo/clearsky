@@ -557,6 +557,11 @@ a.ref:hover { border-bottom-style: solid; }
 .vm-net span { color: var(--muted); font-size: 11px; }
 .vm-net code { font-size: 10.5px; padding: 1px 5px; border-radius: 5px; background: var(--surface-2); color: var(--text-2); overflow-wrap: anywhere; }
 .vm-empty { color: var(--muted); font-style: italic; }
+.vm-ports { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.vm-port { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vm-port code { font-weight: 600; min-width: 42px; }
+.vm-port span { color: var(--text-2); font-size: 11px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vm-port a { font-size: 11.5px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
 .vm-note { color: var(--text-2); }
 .vm-log { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; font-size: 11.5px; display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--line); padding-top: 4px; }
 .vm-log li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; color: var(--text-2); }

@@ -5,7 +5,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { vmSupport, mavenSettings, javaEnv, cloudConfig, vmArgs, pullFailure, VM_DOMAINS, VM_NO_PROXY, dockerClient, FIREWALL, VmImage, ChatVm, reapOrphans, cpuSample, cpuBusy, vmsLoad, vmSize, VM_DEFAULT, loginForwarder, loginHead, folderSync, applyDeletions, mavenCacheSync, vmExitText, hostContainers, registryLoginHint, pullRefs, refusedRefs, imageNamed, imageRefs, registryLogins } from '../lib/vm.mjs';
+import { createServer as netListen, connect as netDial } from 'node:net';
+import { vmSupport, mavenSettings, javaEnv, cloudConfig, vmArgs, pullFailure, VM_DOMAINS, VM_NO_PROXY, dockerClient, FIREWALL, VmImage, ChatVm, reapOrphans, cpuSample, cpuBusy, vmsLoad, vmSize, VM_DEFAULT, loginForwarder, loginHead, folderSync, applyDeletions, mavenCacheSync, vmExitText, hostContainers, registryLoginHint, listeningPorts, forwardTarget, pullRefs, refusedRefs, imageNamed, imageRefs, registryLogins } from '../lib/vm.mjs';
 import { registryWrite, githubFilter } from '../lib/github-gate.mjs';
 import { srtSettings } from '../lib/sandbox.mjs';
 import { needs, serveBroker } from '../lib/broker.mjs';
@@ -422,4 +423,72 @@ test('a VM with logins: images on those registries come through your Docker with
   // (No docker here: the pull on "your machine" fails, which shows it was tried.)
   const r = await vm.fetchImages(['registry.example.com/team/app:1', 'other.example.org/x:1'], { pull: 'missing' });
   assert.deepEqual(r.failed.map(([ref]) => ref), ['registry.example.com/team/app:1']);
+});
+
+test('the ports servers listen on in the VM, one each, without ssh and the name server', () => {
+  const ss = [
+    'LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=301,fd=14))',
+    'LISTEN 0      128          0.0.0.0:22         0.0.0.0:*    users:(("sshd",pid=500,fd=3))',
+    'LISTEN 0      511        127.0.0.1:5173       0.0.0.0:*    users:(("node",pid=900,fd=21))',
+    'LISTEN 0      511            [::1]:5173          [::]:*    users:(("node",pid=900,fd=22))',
+    'LISTEN 0      100                *:8080             *:*    users:(("java",pid=1000,fd=40))',
+    'LISTEN 0      4096         0.0.0.0:32771      0.0.0.0:*    users:(("docker-proxy",pid=1200,fd=4))',
+    'LISTEN 0      4096            [::]:32771         [::]:*    users:(("docker-proxy",pid=1201,fd=4))',
+    'LISTEN 0      4096       10.0.2.15:9000       0.0.0.0:*',
+    '',
+  ].join('\n');
+  assert.deepEqual(listeningPorts(ss), [
+    { port: 5173, addr: '127.0.0.1', process: 'node' },
+    { port: 8080, addr: '*', process: 'java' },
+    { port: 9000, addr: '10.0.2.15', process: null },
+    { port: 32771, addr: '0.0.0.0', process: 'docker-proxy' },
+  ]);
+  assert.deepEqual(listeningPorts(''), []);
+  assert.equal(forwardTarget('*'), '127.0.0.1');
+  assert.equal(forwardTarget('[::]'), '127.0.0.1');
+  assert.equal(forwardTarget('[::1]'), '[::1]');
+  assert.equal(forwardTarget('10.0.2.15'), '10.0.2.15');
+});
+
+test('a port in the VM opens on this machine through an ssh forward, and closes with it', async () => {
+  const { chmodSync } = await import('node:fs');
+  // A stand-in for ssh: does what -L asks, here (the "VM" is this machine).
+  const bin = mkdtempSync(join(tmpdir(), 'fake-ssh-'));
+  writeFileSync(join(bin, 'ssh'), `#!/usr/bin/env node
+const a = process.argv.slice(2), spec = a[a.indexOf('-L') + 1].split(':');
+const net = require('node:net');
+net.createServer((c) => { const u = net.connect(Number(spec[3]), spec[2], () => { c.pipe(u); u.pipe(c); }); u.on('error', () => c.destroy()); })
+  .listen(Number(spec[1]), spec[0]);
+`);
+  chmodSync(join(bin, 'ssh'), 0o755);
+  const app = netListen((c) => c.end('hello from the VM')).listen(0, '127.0.0.1');
+  await new Promise((r) => app.once('listening', r));
+  const guest = app.address().port;
+  const PATH = process.env.PATH;
+  process.env.PATH = `${bin}:${PATH}`;
+  const dir = mkdtempSync(join(tmpdir(), 'vm-fwd-'));
+  const vm = new ChatVm({ id: 'fwd', cwd: '/w', image: new VmImage({ dir }), proxy: { port: 1, url: 'http://' } });
+  try {
+    await assert.rejects(vm.open(guest), /isn't running/);
+    vm.state = 'running';
+    vm.refresh = async () => vm;
+    vm.ports = [{ port: guest, addr: '0.0.0.0', process: 'node' }];
+    await assert.rejects(vm.open(guest + 1), /nothing listens/);
+    const url = await vm.open(guest);
+    // The guest's port is taken here (it's this machine), so another one.
+    const host = Number(new URL(url).port);
+    assert.ok(host && host !== guest);
+    assert.equal(await vm.open(guest), url, 'opened once');
+    const said = await new Promise((done) => { let b = ''; netDial(host, '127.0.0.1').on('data', (d) => { b += d; }).on('end', () => done(b)); });
+    assert.equal(said, 'hello from the VM');
+    assert.equal(vm.view().ports[0].url, url);
+    assert.ok(vm.events.some((e) => e.text.includes(`Port ${guest} opened`)));
+    assert.equal(vm.close(guest), true);
+    assert.equal(vm.view().ports[0].url, null);
+    assert.equal(vm.close(guest), false);
+  } finally {
+    process.env.PATH = PATH;
+    for (const f of vm.forwards.values()) f.proc.kill();
+    app.close();
+  }
 });
