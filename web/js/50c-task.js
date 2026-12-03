@@ -59,7 +59,7 @@ async function openTask(id) {
   try {
     const d = await getJson(`/api/tasks/${encodeURIComponent(id)}`), t = d.task;
     $('#tk-name').textContent = t.title;
-    const prs = (t.prs || []).map((p) => `<a href="${esc(p.url || '#')}" target="_blank" rel="noopener">${esc(p.repo)}#${esc(p.number)}</a> <small>${p.state === 'open' ? `${p.draft ? 'draft' : 'open'}${p.ci ? `, CI ${esc(p.ci.toLowerCase())}` : ''}` : 'merged or closed'}</small>`).join(' · ');
+    const prs = (t.prs || []).map((p) => `<a href="${esc(p.url || '#')}" target="_blank" rel="noopener">${esc(p.repo)}#${esc(p.number)}</a> <small>${p.state === 'open' ? `${p.draft ? 'draft' : 'open'}${p.ci ? `, CI ${esc(p.ci.toLowerCase())}` : ''}` : esc(p.state)}</small>`).join(' · ');
     const facts = [t.repo && esc(t.repo), t.ticket && esc(t.ticket), t.review?.change && `reviewed change ${esc(t.review.change)}`].filter(Boolean).join(' · ');
     $('#tk-body').innerHTML = `<div class="tk-top"><span class="stage-chip t-${esc(t.chip.tone || 'none')}"><i></i>${esc(t.chip.text)}</span><span class="tk-facts">${facts}</span><span class="spacer"></span><button type="button" class="icon-btn small" data-tk-open>Open the chat</button></div>
       ${taskDiagram(d.stages, t)}
