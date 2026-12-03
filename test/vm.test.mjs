@@ -523,7 +523,7 @@ test('host names for an opened VM port, and the browser window that maps one to 
   assert.ok(!loopbackName('app.example.test') && !loopbackName('localhost.example.test'));
   const calls = [];
   const args = openAs('https://app.example.test:9090/', 'App.Example.test', { browser: '/usr/bin/chromium', dir: '/h/vm-browser', spawn: (b, a, o) => { calls.push([b, a, o]); return { unref() {} }; } });
-  assert.deepEqual(calls[0][1], ['--user-data-dir=/h/vm-browser/app.example.test', '--host-resolver-rules=MAP App.Example.test 127.0.0.1', '--no-first-run', '--no-default-browser-check', '--new-window', 'https://app.example.test:9090/']);
+  assert.deepEqual(calls[0][1], ['--user-data-dir=/h/vm-browser/app.example.test', '--host-resolver-rules=MAP App.Example.test 127.0.0.1', '--test-type', '--no-first-run', '--no-default-browser-check', '--new-window', 'https://app.example.test:9090/']);
   assert.equal(args, calls[0][1]);
   assert.equal(openAs('http://x.test:1/', 'x.test', { browser: null, dir: '/h', spawn: () => { throw new Error('no'); } }), false);
 });
