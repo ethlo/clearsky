@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as netListen, connect as netDial } from 'node:net';
-import { vmSupport, mavenSettings, javaEnv, cloudConfig, vmArgs, pullFailure, VM_DOMAINS, VM_NO_PROXY, dockerClient, FIREWALL, VmImage, ChatVm, reapOrphans, cpuSample, cpuBusy, vmsLoad, vmSize, VM_DEFAULT, loginForwarder, loginHead, folderSync, applyDeletions, mavenCacheSync, vmExitText, hostContainers, registryLoginHint, listeningPorts, forwardTarget, pullRefs, refusedRefs, imageNamed, imageRefs, registryLogins } from '../lib/vm.mjs';
+import { vmSupport, mavenSettings, javaEnv, cloudConfig, vmArgs, pullFailure, VM_DOMAINS, VM_NO_PROXY, dockerClient, FIREWALL, VmImage, ChatVm, reapOrphans, cpuSample, cpuBusy, vmsLoad, vmSize, VM_DEFAULT, loginForwarder, loginHead, folderSync, applyDeletions, mavenCacheSync, vmExitText, hostContainers, registryLoginHint, listeningPorts, forwardTarget, speaksTls, pullRefs, refusedRefs, imageNamed, imageRefs, registryLogins } from '../lib/vm.mjs';
 import { registryWrite, githubFilter } from '../lib/github-gate.mjs';
 import { srtSettings } from '../lib/sandbox.mjs';
 import { needs, serveBroker } from '../lib/broker.mjs';
@@ -492,3 +492,21 @@ net.createServer((c) => { const u = net.connect(Number(spec[3]), spec[2], () => 
     app.close();
   }
 });
+
+test('a forwarded port that speaks HTTPS is opened as https://', { skip: !onPathTest('openssl') && 'no openssl' }, async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { createServer: tlsServer } = await import('node:tls');
+  const dir = mkdtempSync(join(tmpdir(), 'tls-'));
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '1', '-subj', '/CN=localhost',
+    '-keyout', join(dir, 'k.pem'), '-out', join(dir, 'c.pem')], { stdio: 'ignore' });
+  const tls = tlsServer({ key: readFileSync(join(dir, 'k.pem')), cert: readFileSync(join(dir, 'c.pem')) }, (c) => c.end('hi')).listen(0, '127.0.0.1');
+  const plain = netListen((c) => c.end('HTTP/1.1 400 Bad Request\r\n\r\n')).listen(0, '127.0.0.1');
+  const quiet = netListen(() => {}).listen(0, '127.0.0.1');
+  await Promise.all([tls, plain, quiet].map((s) => new Promise((r) => (s.listening ? r() : s.once('listening', r)))));
+  try {
+    assert.equal(await speaksTls(tls.address().port), true);
+    assert.equal(await speaksTls(plain.address().port), false);
+    assert.equal(await speaksTls(quiet.address().port, '127.0.0.1', 200), false, 'a server that says nothing is plain');
+  } finally { for (const s of [tls, plain, quiet]) s.close(); }
+});
+function onPathTest(bin) { return (process.env.PATH || '').split(':').some((d) => d && existsSync(join(d, bin))); }
