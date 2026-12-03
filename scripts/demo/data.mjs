@@ -240,16 +240,27 @@ const demoTimeline = (id) => (id !== 'demo-pay412-refunds' ? [] : [
   { at: ago(0.7), kind: 'check', what: 'npm test', passed: true, code: 0 },
   { at: ago(0.6), kind: 'review', round: 2, change: 'a1b2c3d4', auto: true, verdict: 'fix_first', findings: 2, reviewers: [{ role: 'acceptance', model: null, verdict: 'ready' }, { role: 'code', model: null, verdict: 'fix_first' }] },
 ]);
+const demoMoved = new Map(); // id -> the stage you moved it to, while the demo runs
 async function demoTask(d) {
   const { stageOf, chipOf } = await import('../../lib/tasks.mjs');
   const t = { status: d.status, review: d.review || null, check: d.check || null, prs: d.prs || [] };
-  const stage = stageOf(t);
+  const stage = demoMoved.get(d.id) || stageOf(t);
   return { id: d.id, title: d.title, status: d.status, updatedAt: ago(d.age || 0.5), cwd: `~/dev/${d.repo}`, agent: d.agent || 'copilot', stage, chip: chipOf(t, stage), repo: d.repo, ticket: d.ticket, prs: t.prs,
     origin: d.origin || 'here', review: d.review ? { ...d.review, change: d.review.changeId.slice(0, 8), atLimit: !!d.review.limitAt } : null, check: t.check };
 }
 export async function tasks() {
   const { STAGES } = await import('../../lib/tasks.mjs');
-  return { tasks: await Promise.all(DEMO_TASKS.map(demoTask)), stages: STAGES };
+  const { MOVES } = await import('../../lib/tasks.mjs');
+  return { tasks: await Promise.all(DEMO_TASKS.map(demoTask)), stages: STAGES, moves: MOVES };
+}
+// A move on the board in the demo: checked with the real table, then just shown.
+export async function move(id, { from, to }) {
+  const { moveOf } = await import('../../lib/tasks.mjs');
+  if (!DEMO_TASKS.some((x) => x.id === id)) return { ok: false, code: 404, error: 'no such task' };
+  const m = moveOf(from, to);
+  if (!m.ok) return { ok: false, code: 400, error: m.why };
+  if (to !== 'stop') demoMoved.set(id, to);
+  return { ok: true, text: `Moved (demo: nothing really ran).` };
 }
 export async function task(id) {
   const d = DEMO_TASKS.find((x) => x.id === id);

@@ -68,3 +68,40 @@ test('the demo tasks show the board at every Clearsky and GitHub stage but plain
   for (const s of STAGES.filter((x) => x.id !== 'working')) assert.ok(seen.has(s.id), `a demo task at ${s.id}`);
   assert.ok(d.tasks.some((t) => t.origin === 'schedule') && d.tasks.some((t) => t.origin === 'handoff'), 'All shows more than Mine');
 });
+
+test('the moves table: what each drop does, and GitHub\'s stages are never targets', async () => {
+  const { MOVES, moveOf, movedBackText } = await import('../lib/tasks.mjs');
+  assert.deepEqual(moveOf('fix', 'ready'), { ok: true, does: 'force' });
+  assert.deepEqual(moveOf('needs', 'review'), { ok: true, does: 'review' });
+  assert.deepEqual(moveOf('ci', 'working'), { ok: true, does: 'tell' });
+  assert.deepEqual(moveOf('review', 'fix'), { ok: true, does: 'findings' });
+  assert.deepEqual(moveOf('working', 'checks'), { ok: true, does: 'check' });
+  assert.deepEqual(moveOf('pr', 'stop'), { ok: true, does: 'stop' });
+  for (const to of ['pr', 'ci', 'merged', 'needs']) assert.equal(moveOf('working', to).ok, false, `${to} is not a target`);
+  assert.match(moveOf('working', 'merged').why, /GitHub/);
+  assert.equal(moveOf('ready', 'ready').ok, false);
+  assert.equal(moveOf('merged', 'working').ok, false, 'a merged task stays merged');
+  assert.equal(moveOf('pr', 'ready').ok, false, 'a PR stage can only go back to Working or stop');
+  // Every target's sources are stages, and no target is one of GitHub's.
+  for (const [to, m] of Object.entries(MOVES)) {
+    assert.ok(!STAGES.find((s) => s.id === to)?.github, to);
+    for (const f of m.from) assert.ok(STAGES.some((s) => s.id === f), `${to} from ${f}`);
+  }
+  assert.match(movedBackText('add a test'), /moved this task back to Working: add a test/);
+});
+
+test('a forced ready holds on a failing check unless you skipped it too', async () => {
+  const { readyFor } = await import('../lib/review-loop.mjs');
+  const forced = { changeId: 'x', verdict: 'ready', forced: true, skipCheck: false };
+  assert.equal(readyFor(forced, 'x'), true);
+  assert.equal(readyFor(forced, 'x', { checkFailed: true }), false);
+  assert.equal(readyFor({ ...forced, skipCheck: true }, 'x', { checkFailed: true }), true);
+  assert.equal(readyFor(forced, 'y'), false, 'any edit drops it');
+  assert.equal(readyFor({ changeId: 'x', verdict: 'ready' }, 'x', { checkFailed: true }), true, 'a reviewed ready already ran after the check');
+  assert.equal(chipOf({ status: 'waiting', review: forced }).text, 'Ready: forced by you');
+});
+
+test('moves show in the timeline', () => {
+  const t = timelineOf([{ at: '1', where: 'move', from: 'fix', to: 'ready', note: null, skipCheck: true }]);
+  assert.deepEqual(t, [{ at: '1', kind: 'move', from: 'fix', to: 'ready', note: null, skipCheck: true }]);
+});

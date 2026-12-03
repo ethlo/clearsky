@@ -40,6 +40,10 @@ function taskDiagram(stages, task) {
 
 function timelineRow(e) {
   const when = `<span class="tk-at">${esc(ago(e.at))}</span>`;
+  if (e.kind === 'move') {
+    const name = (id) => ({ working: 'Working', checks: 'Checks', review: 'Review', fix: 'Fix', ready: 'Ready', stop: 'Stopped' })[id] || id;
+    return `<li class="wait">${when}<b>You moved it to ${esc(name(e.to))}</b>${e.to === 'ready' ? `<span>${e.skipCheck ? 'reviewers and check skipped' : 'reviewers skipped'}</span>` : ''}${e.note ? `<small>${esc(e.note)}</small>` : ''}</li>`;
+  }
   if (e.kind === 'check') return `<li class="${e.passed ? 'ok' : 'bad'}">${when}<b>Checks ${e.passed ? 'passed' : `failed (exit ${esc(e.code)})`}</b><code>${esc(e.what)}</code></li>`;
   const v = e.verdict === 'ready' ? 'ready' : e.verdict === 'fix_first' ? 'fix first' : 'no verdict';
   const who = (e.reviewers || []).filter((x) => x.role && x.role !== 'all').map((x) => `${x.role}${x.model ? ` (${x.model})` : ''}: ${x.verdict === 'ready' ? 'ready' : x.verdict ? 'fix first' : 'no verdict'}`).join(' · ');
