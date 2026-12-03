@@ -1491,3 +1491,8 @@ button.stage-chip:hover { border-color: var(--accent); color: var(--text); }
 .bd-talks li a:hover { text-decoration: underline; }
 .bd-talks li small { color: var(--muted); margin-left: auto; flex: none; }
 .bd-talks .bd-dot.s-working { background: var(--green); } .bd-talks .bd-dot.s-waiting { background: var(--accent); } .bd-talks .bd-dot.s-needs-you { background: var(--amber); }
+.bd-a { display: flex; flex-wrap: wrap; gap: 4px; border-top: 1px solid var(--line); padding-top: 6px; }
+.bd-a button { font: inherit; font-size: 11.5px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text-2); cursor: pointer; }
+.bd-a button:hover, .bd-a button:focus-visible { border-color: var(--accent); color: var(--text); outline: none; }
+.bd-a button.pri { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
+.bd-a button.pri:hover { filter: brightness(1.08); color: var(--surface); }

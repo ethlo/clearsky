@@ -36,7 +36,19 @@ function boardCard(t) {
   return `<div class="bd-card s-${esc(t.status)}" role="button" tabindex="0" data-bd-task="${esc(t.id)}"${movable ? ' draggable="true"' : ''} title="${esc(t.title)}: click for its rounds${movable ? ', drag to move it' : ''}">
     <div class="bd-t"><i class="bd-dot" title="${esc(STATUS_TEXT[t.status] || 'closed')}"></i><b>${esc(t.ticket ? t.title.replace(new RegExp(`^${t.ticket}:?\\s*`), '') : t.title)}</b><button type="button" class="bd-more" data-bd-menu="${esc(t.id)}" title="Open, send a message, move…" aria-label="Actions" aria-haspopup="menu">⋯</button></div>
     <div class="bd-m">${t.ticket ? `<span class="bd-key">${esc(t.ticket)}</span>` : ''}<span class="stage-chip t-${esc(t.chip.tone || 'none')}"><i></i>${esc(t.chip.text)}</span>${t.review?.forced ? `<span class="bd-forced" title="${t.review.skipCheck ? 'You marked it ready: reviewers and before-done check skipped' : 'You marked it ready: reviewers skipped'}">✋${t.review.skipCheck ? '<i class="bd-x">✕</i>' : ''}</span>` : ''}</div>
-    <div class="bd-f"><span>${esc(facts)}</span><span>${esc(shortAgo(t.updatedAt))}</span></div></div>`;
+    <div class="bd-f"><span>${esc(facts)}</span><span>${esc(shortAgo(t.updatedAt))}</span></div>
+    <div class="bd-a"><button type="button" data-bd-do="open" title="Open the chat">Open</button><button type="button" data-bd-do="say" title="Send the chat a message (it starts again if it isn't running)">Message</button>${nextAct(t)}</div></div>`;
+}
+
+// The one step a card offers as a button, by where the task stands; the rest is in its ⋯ menu.
+function nextAct(t) {
+  const btn = (to, label, tip) => (canMove(t.stage, to) ? `<button type="button" class="pri" data-bd-do="move" data-to="${to}" title="${esc(tip)}">${esc(label)}</button>` : '');
+  if (t.stage === 'needs' && t.status === 'needs-you') return '<button type="button" class="pri" data-bd-do="open" title="The chat waits for your answer">Answer</button>';
+  if (t.stage === 'needs') return btn('review', 'One more round', 'The review is at its limit: allow one more round now');
+  if (t.stage === 'working') return btn('review', 'Review now', 'Start a review round on the change as it is');
+  if (t.stage === 'fix') return btn('review', 'Review again', 'Start the next review round now');
+  if (t.stage === 'pr' || t.stage === 'ci') return btn('working', 'Send back', 'Send it back to Working with a note');
+  return '';
 }
 
 // Recent talks under the board, each with Make it a task, so a talk that turned into real work
@@ -91,6 +103,15 @@ $('#board').addEventListener('click', (e) => {
   if (who) return setBoardFilter({ ...boardFilter(), who: who.dataset.bdWho });
   if (e.target.closest('[data-bd-clear]')) return setBoardFilter({ ...BOARD_DEFAULT });
   const card = e.target.closest('[data-bd-task]');
+  const act = e.target.closest('[data-bd-do]');
+  if (card && act) {
+    const t = taskById(card.dataset.bdTask);
+    if (!t) return;
+    if (act.dataset.bdDo === 'open') openTaskChat(t);
+    else if (act.dataset.bdDo === 'say') askSay(t);
+    else askMove(t, act.dataset.to);
+    return;
+  }
   if (card && !e.target.closest('.bd-menu, [data-bd-menu]')) openTask(card.dataset.bdTask);
 });
 $('#board').addEventListener('keydown', (e) => {
