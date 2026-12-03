@@ -61,7 +61,7 @@ Ask me once whether to go ahead with the checklist, unless I already said to con
 
 A proper review by a fresh reviewer that knows only the goal and the code, not this conversation:
 
-- In Clearsky's sandbox, run `review --ticket <KEY>` in the repo (`--goal "<one or two sentences>"` when there's no ticket, `--base <branch>` when the PR targets a release branch such as `v1.2` rather than the default branch). Clearsky works out the diff and reads the ticket itself (a Jira key, or `owner/name#12` for a GitHub issue), and starts a new Copilot session that can only read the repo.
+- In Clearsky's sandbox, run `review --ticket <KEY>` in the repo (`--goal "<one or two sentences>"` when there's no ticket, `--base <branch>` when the PR targets a release branch such as `v1.2` rather than the default branch; `--notes "<checks you ran>"` for the tests you ran and what's untested, which the reviewer treats as claims to check). Clearsky works out the diff and reads the ticket itself (a Jira key, or `owner/name#12` for a GitHub issue), and starts a new Copilot session that can only read the repo.
 - Give it the goal only. Never pass your own reasoning, plans or what you think is risky: the point is a review without them.
 - Without `review` (outside Clearsky's sandbox), start a new Copilot session yourself (`copilot -p`, read only) with only the ticket's summary and description and `git diff <base>...` in the prompt, and nothing from this conversation.
 - Check each finding against the code. Fix the ones that hold up, and note in one line why you skip the others. Run it again after fixing; stop when it says `VERDICT: ready`, or after three rounds, and tell me what's still open.
