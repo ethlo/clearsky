@@ -58,3 +58,13 @@ test('PRs are matched to the open list by number or branch', () => {
   // Without GitHub data nothing is called gone.
   assert.deepEqual(prsOf([{ repo: 'acme/app', number: 4 }], [], { fresh: false }), []);
 });
+
+test('the demo tasks show the board at every Clearsky and GitHub stage but plain work', async () => {
+  const { tasks } = await import('../scripts/demo/data.mjs');
+  const d = await tasks();
+  assert.equal(d.tasks.length, 12);
+  assert.deepEqual(d.stages, STAGES);
+  const seen = new Set(d.tasks.map((t) => t.stage));
+  for (const s of STAGES.filter((x) => x.id !== 'working')) assert.ok(seen.has(s.id), `a demo task at ${s.id}`);
+  assert.ok(d.tasks.some((t) => t.origin === 'schedule') && d.tasks.some((t) => t.origin === 'handoff'), 'All shows more than Mine');
+});
