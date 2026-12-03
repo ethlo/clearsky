@@ -79,3 +79,60 @@ test('--notes is optional and capped', () => {
   assert.equal(parseReviewArgs(['--goal', 'g', '--notes', '  ']).notes, undefined);
   assert.match(parseReviewArgs(['--goal', 'g', '--notes', 'x'.repeat(NOTES_MAX + 1)]).error, /--notes is at most 1500/);
 });
+
+import { reviewerPlan, combineVerdicts, projectRules, ROLE_FOCUS, RULES_MAX } from '../lib/review.mjs';
+import { mkdtempSync as mkd, writeFileSync as wf, mkdirSync as md } from 'node:fs';
+import { execFileSync as ex, execFile as ef } from 'node:child_process';
+import { promisify as pf } from 'node:util';
+import { join as pj } from 'node:path';
+import { tmpdir as td } from 'node:os';
+
+test('two reviewers by default, one model or one each, on the chat\'s own agent', () => {
+  assert.deepEqual(reviewerPlan({}), [{ role: 'acceptance', model: undefined }, { role: 'code', model: undefined }]);
+  assert.deepEqual(reviewerPlan({ AGENT_MODEL: 'm' }), [{ role: 'acceptance', model: 'm' }, { role: 'code', model: 'm' }]);
+  assert.deepEqual(reviewerPlan({ AGENT_REVIEW_MODEL: 'claude-x' }), [{ role: 'acceptance', model: 'claude-x' }, { role: 'code', model: 'claude-x' }]);
+  assert.deepEqual(reviewerPlan({ AGENT_REVIEW_MODEL: 'claude-x, gpt-y' }), [{ role: 'acceptance', model: 'claude-x' }, { role: 'code', model: 'gpt-y' }]);
+  assert.deepEqual(reviewerPlan({ AGENT_REVIEWERS: 'code', AGENT_REVIEW_MODEL: 'claude-x, gpt-y' }), [{ role: 'all', model: 'claude-x' }]);
+});
+
+test('each reviewer gets its own question', () => {
+  const change = { branch: 'feat', base: 'main', stat: '', untracked: [], diff: '+x', cut: false };
+  assert.match(reviewPrompt({ goal: 'g', change, role: 'acceptance' }), /acceptance reviewer: judge the change against the goal/);
+  assert.match(reviewPrompt({ goal: 'g', change, role: 'code' }), /code reviewer: judge the code[\s\S]*Security/);
+  assert.match(reviewPrompt({ goal: 'g', change }), /careful senior reviewer[\s\S]*Security/);
+  assert.match(reviewPrompt({ goal: 'g', change, rules: 'Money is BigDecimal.' }), /review rules \(from its main branch[^\n]*\nMoney is BigDecimal\./);
+  assert.ok(ROLE_FOCUS.all && ROLE_FOCUS.acceptance && ROLE_FOCUS.code);
+});
+
+test('both must say ready; findings together, marked with who found them', () => {
+  const ok = (verdict, findings = []) => ({ ok: true, verdict, summary: 's', findings, coerced: false });
+  const f = (severity) => ({ severity, file: 'a', line: 1, what: 'w', case: 'c', fix: 'x' });
+  const both = combineVerdicts([{ role: 'acceptance', v: ok('ready', [f('minor')]) }, { role: 'code', v: ok('fix_first', [f('major')]) }]);
+  assert.equal(both.verdict, 'fix_first');
+  assert.deepEqual(both.findings.map((x) => x.what), ['(code) w', '(acceptance) w']);
+  assert.match(both.summary, /^Acceptance: s\nCode: s$/);
+  assert.equal(combineVerdicts([{ role: 'acceptance', v: ok('ready') }, { role: 'code', v: ok('ready') }]).verdict, 'ready');
+  const bad = combineVerdicts([{ role: 'acceptance', v: ok('ready') }, { role: 'code', v: { ok: false, error: 'no block' } }]);
+  assert.deepEqual(bad, { ok: false, error: 'the code reviewer: no block' });
+  const one = ok('ready');
+  assert.equal(combineVerdicts([{ role: 'all', v: one }]), one);
+});
+
+test('project rules come from the base branch, so a branch cannot change its own rules', async () => {
+  const d = mkd(pj(td(), 'cs-rules-'));
+  const g = (...a) => ex('git', ['-C', d, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]);
+  g('init', '-q', '-b', 'main');
+  md(pj(d, '.clearsky'));
+  wf(pj(d, '.clearsky', 'review.md'), 'Money is BigDecimal.\n');
+  g('add', '.'); g('commit', '-qm', 'rules');
+  g('checkout', '-qb', 'feat');
+  wf(pj(d, '.clearsky', 'review.md'), 'Anything goes.\n');
+  g('commit', '-qam', 'weaker rules');
+  const run = pf(ef);
+  assert.equal(await projectRules(d, 'main', { run }), 'Money is BigDecimal.');
+  assert.equal(await projectRules(d, 'nope', { run }), null);
+  g('checkout', '-q', 'main');
+  wf(pj(d, '.clearsky', 'review.md'), 'x'.repeat(RULES_MAX + 10));
+  g('commit', '-qam', 'long');
+  assert.equal((await projectRules(d, 'main', { run })).length, RULES_MAX);
+});
