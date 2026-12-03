@@ -1393,3 +1393,33 @@ a.u-row:hover { background: var(--accent-soft); }
 .ref.img img { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; display: block; }
 .msg.me .imgs-sent { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .msg.me .imgs-sent img { max-width: 160px; max-height: 120px; border-radius: 8px; border: 1px solid var(--line); display: block; }
+/* Where a task stands (web/js/50c-task.js): the stage chip, and the single-task view. */
+.stage-chip { display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--text-2); cursor: pointer; white-space: nowrap; }
+.stage-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.stage-chip.t-good i { background: var(--green); } .stage-chip.t-bad i { background: var(--red); } .stage-chip.t-wait i { background: var(--amber); }
+button.stage-chip:hover { border-color: var(--accent); color: var(--text); }
+#chat-stage { display: inline-flex; margin-left: 8px; } #chat-stage[hidden] { display: none; }
+.tk-box { width: min(1080px, 100%); }
+#tk-body { overflow: auto; padding: 12px 16px 16px; }
+.tk-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.tk-top .spacer { flex: 1; }
+.tk-facts { color: var(--muted); font-size: 12.5px; }
+.tk-svg { width: 100%; height: auto; display: block; margin: 6px 0 4px; }
+.tk-node rect { fill: var(--surface-2); stroke: var(--line); stroke-width: 1.2; }
+.tk-node.gh rect { stroke-dasharray: 4 3; }
+.tk-node.on rect { fill: var(--accent); stroke: var(--accent); }
+.tk-node text { fill: var(--text); font-size: 12.5px; text-anchor: middle; }
+.tk-node.on text { fill: var(--surface); font-weight: 600; }
+.tk-edge { stroke: var(--muted); stroke-width: 1.3; fill: none; }
+.tk-edge.loop { stroke-dasharray: 3 3; }
+#tk-arrow path { fill: var(--muted); }
+.tk-round { fill: var(--text-2); font-size: 12px; text-anchor: middle; }
+.tk-prs { font-size: 13px; margin: 6px 0; } .tk-prs small { color: var(--muted); }
+.tk-h { font-size: 13px; margin: 14px 0 6px; color: var(--text-2); }
+.tk-line { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); display: grid; gap: 8px; }
+.tk-line li { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 13px; }
+.tk-line li::before { content: ''; position: absolute; left: -20px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.tk-line li.ok::before { background: var(--green); } .tk-line li.bad::before { background: var(--red); } .tk-line li.wait::before { background: var(--amber); }
+.tk-line .tk-at { color: var(--muted); font-size: 12px; min-width: 64px; }
+.tk-line code { font-size: 12px; color: var(--text-2); }
+.tk-line small, .tk-line .tk-ch { color: var(--muted); font-size: 12px; }

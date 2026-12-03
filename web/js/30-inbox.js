@@ -562,8 +562,9 @@ function itemRow(it, i) {
   const fresh = it.kind !== 'session' && isNew(it.k, it.stamp);
   // A merged row shows the live chats on any part of the task with their state; otherwise the
   // latest chat on the item, as a small ✦.
-  const chips = it.chats?.length ? it.chats.slice(0, 2).map((x) => chip(x, 'state')).join('')
-    : [it, ...(it.also || [])].map((x) => x.url && (cpLinks.links[itemKey(x.url)] || [])[0]).filter(Boolean).slice(0, 1).map((x) => chip(x, !WORK_COLS[listView])).join('');
+  const chips = it.chats?.length ? it.chats.slice(0, 2).map((x) => chip(x, 'state') + stageChip(x.id)).join('')
+    : it.kind === 'session' ? stageChip(it.sid)
+    : [it, ...(it.also || [])].map((x) => x.url && (cpLinks.links[itemKey(x.url)] || [])[0]).filter(Boolean).slice(0, 1).map((x) => chip(x, !WORK_COLS[listView]) + stageChip(x.id)).join('');
   const also = (it.also || []).map((x) => `${x.k}\t${x.stamp ?? ''}`).join('\n');
   const acts = it.kind === 'session' ? '' : `<span class="ra">${refFromUrl(it.url) ? `<button class="ask" data-ask="${esc(it.url)}" data-title="${esc(it.title)}" title="${AGENT} on this (A)" aria-label="${AGENT} on this">✦</button>` : ''}
     <button data-mute="${esc(it.k)}"${also ? ` data-also="${esc(also)}"` : ''} title="Snooze (H)" aria-label="Snooze">${MUTE_ICON}</button>

@@ -205,3 +205,38 @@ export function vms(now = Date.now()) {
     host: { cpus: 12, memMb: 31744 },
   };
 }
+
+// Tasks on the pipeline (/api/tasks, lib/tasks.mjs): chats at different stages, worked out by the
+// same functions as the real ones, with a round timeline for the single-task view.
+const DEMO_TASKS = [
+  { id: 'demo-pay412-refunds', title: 'PAY-412: Partial refunds', status: 'working', repo: 'acme/payments-api', ticket: 'PAY-412',
+    review: { round: 2, limit: 3, verdict: 'fix_first', status: 'done', changeId: 'a1b2c3d4e5', findings: 2 } },
+  { id: 'demo-web1311-cart', title: 'WEB-1311: Cart badge count', status: 'waiting', repo: 'acme/web-shop', ticket: 'WEB-1311',
+    review: { round: 1, limit: 3, verdict: 'ready', status: 'done', changeId: '9f8e7d6c5b', findings: 0 } },
+  { id: 'demo-pay415-webhooks', title: 'PAY-415: Webhook retry', status: 'waiting', repo: 'acme/payments-api', ticket: 'PAY-415',
+    review: { round: 3, limit: 3, verdict: 'fix_first', status: 'done', changeId: '5a6b7c8d9e', findings: 1, limitAt: '5a6b7c8d9e' } },
+  { id: 'demo-ops77-alerts', title: 'OPS-77: Alert on refund backlog', status: 'waiting', repo: 'acme/ops-dashboards', ticket: 'OPS-77',
+    review: { round: 1, limit: 3, verdict: 'ready', status: 'done', changeId: '0d1e2f3a4b', findings: 0 },
+    prs: [{ repo: 'acme/ops-dashboards', number: 214, url: 'https://github.com/acme/ops-dashboards/pull/214', state: 'open', draft: false, ci: 'PENDING', pendingReviewers: ['sam'], approvals: [], changesRequested: [] }] },
+];
+const demoTimeline = (id) => (id !== 'demo-pay412-refunds' ? [] : [
+  { at: ago(1.6), kind: 'check', what: 'npm test', passed: true, code: 0 },
+  { at: ago(1.5), kind: 'review', round: 1, change: '7c1d2e3f', auto: true, verdict: 'fix_first', findings: 3, reviewers: [{ role: 'acceptance', model: null, verdict: 'fix_first' }, { role: 'code', model: null, verdict: 'fix_first' }] },
+  { at: ago(0.9), kind: 'check', what: 'npm test', passed: false, code: 1 },
+  { at: ago(0.7), kind: 'check', what: 'npm test', passed: true, code: 0 },
+  { at: ago(0.6), kind: 'review', round: 2, change: 'a1b2c3d4', auto: true, verdict: 'fix_first', findings: 2, reviewers: [{ role: 'acceptance', model: null, verdict: 'ready' }, { role: 'code', model: null, verdict: 'fix_first' }] },
+]);
+async function demoTask(d) {
+  const { stageOf, chipOf } = await import('../../lib/tasks.mjs');
+  const t = { status: d.status, review: d.review, check: null, prs: d.prs || [] };
+  const stage = stageOf(t);
+  return { id: d.id, title: d.title, status: d.status, updatedAt: ago(0.5), cwd: `~/dev/${d.repo}`, agent: 'copilot', stage, chip: chipOf(t, stage), repo: d.repo, ticket: d.ticket, prs: t.prs,
+    review: { ...d.review, change: d.review.changeId.slice(0, 8), atLimit: !!d.review.limitAt }, check: null };
+}
+export async function tasks() { return { tasks: await Promise.all(DEMO_TASKS.map(demoTask)) }; }
+export async function task(id) {
+  const d = DEMO_TASKS.find((x) => x.id === id);
+  if (!d) return null;
+  const { STAGES } = await import('../../lib/tasks.mjs');
+  return { task: await demoTask(d), stages: STAGES, rounds: 3, timeline: demoTimeline(id) };
+}

@@ -610,6 +610,7 @@ function chatSub() {
   drawChanges();
   drawMap();
   drawOutputs();
+  drawStage();
   if (!$('#chat-title input')) $('#chat-title').textContent = chat.title || (chat.turns ? `${agentNow()} session` : 'New chat');
   const i = chat.info;
   // The header keeps to the title; mode and turns are in the composer and under This chat.
