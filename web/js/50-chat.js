@@ -617,6 +617,7 @@ function chatSub() {
   const sub = $('#chat-sub');
   if (i && !i.available) sub.textContent = 'Copilot CLI not found';
   else if (chat.stale?.shown) sub.innerHTML = staleNote(chat.stale);
+  else if (chat.nextKind === 'task' && !chat.turns) sub.textContent = 'New task: it goes into the review loop and onto the Tasks board.';
   else sub.textContent = '';
   const hint = i?.permissionHints?.[$('#cp-perm').value];
   $('#cp-perm').title = hint ? `What ${agentNow()} may do without asking: ${hint}` : `What ${agentNow()} may do without asking`;
@@ -987,6 +988,7 @@ function staleNote(s) {
 }
 
 function newChat() {
+  chat.nextKind = null;
   detach();
   cpWide(false);
   chat.session = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -1396,6 +1398,9 @@ function openRefPick() {
 
 async function send(text, extra = {}) {
   if (!text.trim() || chat.stop) return;
+  // A chat started with New task on the board is a task from its first message.
+  const asKind = !chat.turns ? chat.nextKind : null;
+  chat.nextKind = null;
   if (chat.files.some((f) => !f.path)) { $('#chat-sub').textContent = 'Still uploading your files…'; return; }
   const refs = chat.refs.map(({ kind, key, repo, number }) => ({ kind, key, repo, number }));
   const attachments = chat.files.filter((f) => !f.pointed).map((f) => f.path);
@@ -1422,7 +1427,7 @@ async function send(text, extra = {}) {
     // Answered in another chat (a GitHub change asks in every sandboxed chat that's working).
     else if (e.type === 'permission-done') { const g = segs.find((x) => x.type === 'permission' && x.id === e.id); if (g && !g.answered) g.answered = e.expired ? e.note || 'Not answered before the turn ended' : 'Answered'; }
     else if (e.type === 'agent') { if (here()) { chat.agent = e.name; drawAgent(); } }
-    else if (e.type === 'session') { if (here()) { chat.session = e.id; rememberChat(); } rememberMode(e.id, mine.mode); mine.id = e.id; remember(e.id, chat.cwd, mine.title); if (extra.taskKey) markTask(extra.taskKey, { where: 'new', id: e.id }); drawTabs(); }
+    else if (e.type === 'session') { if (asKind) post('/api/copilot/kind', { chat: e.id, kind: asKind }).then(loadLinks).catch(() => {}); if (here()) { chat.session = e.id; rememberChat(); } rememberMode(e.id, mine.mode); mine.id = e.id; remember(e.id, chat.cwd, mine.title); if (extra.taskKey) markTask(extra.taskKey, { where: 'new', id: e.id }); drawTabs(); }
     else if (e.type === 'commands' && chat.info) chat.info.commands = e.commands;
     // A new chat about a PR or ticket is named after it, not after the skill or first words.
     else if (e.type === 'title') { mine.title = e.title; if (here()) { chat.title = e.title; drawCtx(); } }
