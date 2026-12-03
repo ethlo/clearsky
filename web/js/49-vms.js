@@ -7,6 +7,38 @@
 
 let vmsData = null, vmsLoading = false;
 
+// The ports servers listen on in a VM, each with Open: Clearsky forwards it to localhost here
+// (POST /api/vm/open) and it opens in your browser. Used by the chat's VM panel and the VMs view.
+function vmPortsHtml(chatId, v) {
+  const ports = v?.ports || [];
+  if (v?.state !== 'running' || !ports.length) return '';
+  // A container's published port says which container it is.
+  const ctrOf = (p) => (v.containers || []).find((c) => new RegExp(`:${p}->`).test(c.ports || ''));
+  return `<div class="vm-ports"><div class="vm-lbl" title="Servers listening in the VM. Open forwards one to localhost on this machine (only this machine can reach it) and opens it in your browser.">Listening in the VM</div>
+    ${ports.map((p) => { const c = ctrOf(p.port), who = c ? c.name : p.process; return `<div class="vm-port"><code>${p.port}</code><span>${esc(who || '')}</span>
+      ${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" title="Forwarded to this machine">${esc(p.url.replace(/^http:\/\/|\/$/g, ''))} ${icon('link', 11)}</a>
+        <button class="chip" type="button" data-vm-close="${esc(chatId)}" data-port="${p.port}" title="Stop forwarding this port">Close</button>`
+      : `<button class="chip" type="button" data-vm-open="${esc(chatId)}" data-port="${p.port}" title="Forward to localhost on this machine and open in your browser">Open</button>`}</div>`; }).join('')}</div>`;
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-vm-open],[data-vm-close]');
+  if (!b) return;
+  e.preventDefault();
+  b.disabled = true;
+  const port = Number(b.dataset.port);
+  if (b.dataset.vmClose) { await post('/api/vm/close', { chat: b.dataset.vmClose, port }).catch(() => {}); }
+  else {
+    // A window opened after waiting isn't a click any more and gets blocked: open it now, fill it in after.
+    const w = APP_WINDOW ? null : window.open('', '_blank');
+    try {
+      const { url } = await post('/api/vm/open', { chat: b.dataset.vmOpen, port });
+      if (w) { w.opener = null; w.location = url; } else window.open(url, '_blank', 'noopener');
+    } catch (err) { w?.close(); b.disabled = false; b.title = `Couldn't open it: ${err.message}`; b.textContent = 'Retry'; return; }
+  }
+  if (typeof drawVm === 'function' && !$('#chat').hidden) drawVm();
+  if (!$('#v-vms').hidden) loadVms();
+});
+
 async function loadVms(quick = false) {
   if (vmsLoading) return;
   vmsLoading = true;
@@ -72,6 +104,7 @@ function renderVms(quick) {
         ${meter(memPct, `Memory ${s ? `${gbOf(s.memUsedMb)} of ${gbOf(s.memTotalMb)}` : '…'}`, 'Used in the VM, as its free -m says')}</div>
       ${v.containers.length ? `<table class="vms-ctrs"><thead><tr><th>Container <span class="muted">${live} running</span></th><th>Image</th><th class="vms-num">CPU</th><th class="vms-num">Memory</th><th>State</th></tr></thead>
         <tbody>${v.containers.map(ctrRow).join('')}</tbody></table>` : `<div class="vm-empty">${on ? 'No containers' : 'Not up yet'}</div>`}
+      ${vmPortsHtml(v.chat, v)}
     </section>`;
   };
   const waitRow = (v) => `<li><span class="vms-pos">${v.position}</span><a href="#copilot" class="vms-chat" data-chat="${esc(v.chat)}" title="Open this chat">${esc(v.title || 'Untitled chat')}</a>
