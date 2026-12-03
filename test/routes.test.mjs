@@ -21,7 +21,7 @@ const READS = {
   '/api/actions': ['actions'], '/api/agent-log': ['writes'], '/api/attention': ['lastPoll', 'dataVersion', 'items'], '/api/branches': ['branches'],
   '/api/builds': ['repos', 'checkedAt'], '/api/copilot': ['available', 'cwd', 'skills', 'agent', 'agents', 'commands'],
   '/api/copilot/chat': ['running', 'busy', 'sandboxed'], '/api/copilot/checkpoints': ['checkpoints', 'busy'], '/api/copilot/files': ['files'], '/api/copilot/jobs': ['jobs', 'watchdog'],
-  '/api/copilot/links': ['links', 'live', 'actions', 'tasks'], '/api/tasks': ['tasks', 'stages'], '/api/copilot/map': ['chats'], '/api/copilot/memory': ['path', 'text', 'max'],
+  '/api/copilot/links': ['links', 'live', 'actions', 'tasks'], '/api/tasks': ['tasks', 'stages', 'moves'], '/api/copilot/map': ['chats'], '/api/copilot/memory': ['path', 'text', 'max'],
   '/api/copilot/sessions': ['cwd', 'sessions'], '/api/copilot/usage': ['total', 'today', 'week', 'month'], '/api/dismissed': ['dismissed', 'muted'],
   '/api/doctor': ['checks', 'ready', 'platform', 'tracker'], '/api/handoffs': ['handoffs', 'sandbox'], '/api/jira/projects': ['projects', 'starred'],
   '/api/jira/starred': ['starred'], '/api/links': ['groups'], '/api/modules': ['modules'], '/api/notifications/log': ['log', 'pollMinutes'],
@@ -44,7 +44,7 @@ const WRITES = ['/api/calendar/hidden', '/api/copilot', '/api/copilot/attach', '
   '/api/dismiss', '/api/handoffs', '/api/jira/star', '/api/links', '/api/links/import', '/api/login/github', '/api/login/jira', '/api/mute', '/api/open',
   '/api/plugins/add', '/api/plugins/check', '/api/plugins/preview', '/api/plugins/remove', '/api/plugins/update', '/api/pr/merge', '/api/push/test', '/api/pr/request-review',
   '/api/read', '/api/restart', '/api/schedules', '/api/settings', '/api/team/join', '/api/team/scaffold', '/api/vm/close', '/api/vm/open', '/api/vm/stop', '/api/vms/image-cache/purge',
-  '/api/source/github/login', '/api/source/github/logins'];
+  '/api/source/github/login', '/api/source/github/logins', '/api/tasks/demo-pay412-refunds/move'];
 
 const port = 17300 + Math.floor(Math.random() * 400);
 const base = `http://127.0.0.1:${port}`;
@@ -120,4 +120,16 @@ test('every route in the server is named above', () => {
   const named = new Set([...Object.keys(PAGES), ...Object.keys(READS), ...Object.keys(NEEDS), ...WRITES, '/favicon.ico']);
   assert.deepEqual([...inSource].filter((p) => !named.has(p)).sort(), [], 'routes with no line in test/routes.test.mjs');
   assert.ok(inSource.size > 70, 'the routes were found in the source');
+});
+
+test('a task moves only where the moves table allows', async () => {
+  const move = (body) => fetch(`${base}/api/tasks/demo-pay412-refunds/move`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-clearsky-token': csrf }, body: JSON.stringify(body) });
+  const no = await move({ from: 'fix', to: 'merged' });
+  assert.equal(no.status, 400);
+  assert.match((await no.json()).error, /GitHub/);
+  assert.equal((await move({ from: 'fix', to: 'nowhere' })).status, 400);
+  const ok = await move({ from: 'fix', to: 'ready', skipCheck: false });
+  assert.equal(ok.status, 200);
+  const t = (await (await fetch(`${base}/api/tasks`)).json()).tasks.find((x) => x.id === 'demo-pay412-refunds');
+  assert.equal(t.stage, 'ready');
 });

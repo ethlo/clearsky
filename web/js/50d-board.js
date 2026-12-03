@@ -32,9 +32,10 @@ async function loadBoard(quiet = false) {
 
 function boardCard(t) {
   const facts = [t.ticket && t.repo ? t.repo.split('/').pop() : t.repo, t.agent && t.agent !== 'copilot' ? t.agent : '', ORIGIN_TEXT[t.origin] || ''].filter(Boolean).join(' · ');
-  return `<div class="bd-card s-${esc(t.status)}" role="button" tabindex="0" data-bd-task="${esc(t.id)}" title="${esc(t.title)}: click for its rounds">
-    <div class="bd-t"><i class="bd-dot" title="${esc(STATUS_TEXT[t.status] || 'closed')}"></i><b>${esc(t.ticket ? t.title.replace(new RegExp(`^${t.ticket}:?\\s*`), '') : t.title)}</b></div>
-    <div class="bd-m">${t.ticket ? `<span class="bd-key">${esc(t.ticket)}</span>` : ''}<span class="stage-chip t-${esc(t.chip.tone || 'none')}"><i></i>${esc(t.chip.text)}</span></div>
+  const movable = targetsOf(t.stage).length > 0;
+  return `<div class="bd-card s-${esc(t.status)}" role="button" tabindex="0" data-bd-task="${esc(t.id)}"${movable ? ' draggable="true"' : ''} title="${esc(t.title)}: click for its rounds${movable ? ', drag to move it' : ''}">
+    <div class="bd-t"><i class="bd-dot" title="${esc(STATUS_TEXT[t.status] || 'closed')}"></i><b>${esc(t.ticket ? t.title.replace(new RegExp(`^${t.ticket}:?\\s*`), '') : t.title)}</b>${movable ? `<button type="button" class="bd-more" data-bd-menu="${esc(t.id)}" title="Move to…" aria-label="Move to…" aria-haspopup="menu">⋯</button>` : ''}</div>
+    <div class="bd-m">${t.ticket ? `<span class="bd-key">${esc(t.ticket)}</span>` : ''}<span class="stage-chip t-${esc(t.chip.tone || 'none')}"><i></i>${esc(t.chip.text)}</span>${t.review?.forced ? `<span class="bd-forced" title="${t.review.skipCheck ? 'You marked it ready: reviewers and before-done check skipped' : 'You marked it ready: reviewers skipped'}">✋${t.review.skipCheck ? '<i class="bd-x">✕</i>' : ''}</span>` : ''}</div>
     <div class="bd-f"><span>${esc(facts)}</span><span>${esc(shortAgo(t.updatedAt))}</span></div></div>`;
 }
 
@@ -65,7 +66,8 @@ function renderBoard() {
     const cells = stages.map((s) => `<div class="bd-cell${s.github ? ' bd-gh' : ''}" data-stage="${esc(s.id)}">${mine.filter((t) => t.stage === s.id).map(boardCard).join('')}</div>`).join('');
     return `${f.group ? `<div class="bd-lane"><span>${esc(lane || `No ${BOARD_GROUPS[f.group].toLowerCase()}`)} <small>${mine.length}</small></span></div>` : ''}${cells}`;
   }).join('');
-  box.innerHTML = `${bar}<div class="bd-scroll"><div class="bd" style="--cols:${stages.length}">${head}${body}</div></div>${list.length ? '' : '<p class="hint bd-empty">No tasks match this filter.</p>'}`;
+  box.innerHTML = `${bar}<div class="bd-scroll"><div class="bd" style="--cols:${stages.length}">${head}${body}</div></div>${list.length ? '' : '<p class="hint bd-empty">No tasks match this filter.</p>'}
+    <div class="bd-bin" data-stage="stop" title="Drop a card here to stop its chat">Drop here to stop the chat</div>`;
 }
 
 $('#board').addEventListener('change', (e) => {
@@ -79,10 +81,114 @@ $('#board').addEventListener('click', (e) => {
   if (who) return setBoardFilter({ ...boardFilter(), who: who.dataset.bdWho });
   if (e.target.closest('[data-bd-clear]')) return setBoardFilter({ ...BOARD_DEFAULT });
   const card = e.target.closest('[data-bd-task]');
-  if (card) openTask(card.dataset.bdTask);
+  if (card && !e.target.closest('.bd-menu, [data-bd-menu]')) openTask(card.dataset.bdTask);
 });
 $('#board').addEventListener('keydown', (e) => {
   const card = e.target.closest('[data-bd-task]');
   if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openTask(card.dataset.bdTask); }
 });
 $('#tasks-refresh').onclick = () => loadBoard();
+
+// ---------------------------------------------------------------- moving a task by hand
+// Drag a card to another column, or use its ⋯ menu (for the keyboard and the phone). The server's
+// table (lib/tasks.mjs MOVES, sent with /api/tasks) says which columns take it. A drop on Ready
+// asks whether to skip the before-done check too; a drop on Working asks for a note for the chat.
+// Every move waits 10 seconds with Undo before it is sent.
+const MOVE_TEXT = { working: 'Working: send it back with a note', checks: 'Checks: run the before-done check now', review: 'Review: start a review round now',
+  fix: 'Fix: send the last findings again', ready: 'Ready: skip the reviewers', stop: 'Stop the chat' };
+const canMove = (from, to) => !!boardData?.moves?.[to]?.from?.includes(from);
+const targetsOf = (from) => Object.keys(boardData?.moves || {}).filter((to) => canMove(from, to));
+const taskById = (id) => (boardData?.tasks || []).find((t) => t.id === id);
+
+function boardToast(html, { undo = null, ms = 6000 } = {}) {
+  let el = $('#bd-toast');
+  if (!el) { el = document.createElement('div'); el.id = 'bd-toast'; el.setAttribute('role', 'status'); document.body.append(el); }
+  el.innerHTML = `<span>${html}</span>${undo ? '<button type="button" data-bd-undo>Undo</button>' : ''}`;
+  el.hidden = false;
+  el.onclick = (e) => { if (e.target.closest('[data-bd-undo]')) { el.hidden = true; undo(); } };
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.hidden = true; }, ms);
+}
+
+function askMove(t, to) {
+  if (!canMove(t.stage, to)) return;
+  if (to !== 'ready' && to !== 'working') return queueMove(t, to, {});
+  const box = $('#mv');
+  box.hidden = false;
+  $('#mv-name').textContent = to === 'ready' ? `Mark ready: ${t.title}` : `Back to Working: ${t.title}`;
+  $('#mv-body').innerHTML = to === 'ready'
+    ? `<p>The PR door lets this change through without the reviewers. Any further edit by the chat drops this, as it drops a verdict.</p>
+      <label class="bd-tick"><input type="checkbox" id="mv-skip"> Also skip the before-done check</label>
+      <p class="hint">Unticked, a failing check still holds the PR.</p>`
+    : `<label for="mv-note">A note for the chat (optional)</label><textarea id="mv-note" rows="3" data-talk spellcheck="true" placeholder="What still needs doing"></textarea>
+      <p class="hint">Any ready review no longer counts, so the next PR needs a new one.</p>`;
+  $('#mv-ok').textContent = to === 'ready' ? 'Skip the reviewers' : 'Send it back';
+  $('#mv-ok').onclick = () => { const skipCheck = !!$('#mv-skip')?.checked, note = $('#mv-note')?.value || ''; box.hidden = true; queueMove(t, to, { skipCheck, note }); };
+  ($('#mv-note') || $('#mv-ok')).focus();
+}
+$('#mv-cancel').onclick = () => { $('#mv').hidden = true; };
+$('#mv').addEventListener('click', (e) => { if (e.target.id === 'mv') $('#mv').hidden = true; });
+$('#mv').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); $('#mv').hidden = true; } });
+
+// Moves waiting out their 10 seconds, one per task; each toast's Undo cancels its own.
+const pendingMoves = new Map();
+function queueMove(t, to, opts) {
+  const label = to === 'stop' ? 'Stopping' : `Moving to ${(boardData.stages.find((s) => s.id === to) || {}).label || to}`;
+  clearTimeout(pendingMoves.get(t.id));
+  pendingMoves.set(t.id, setTimeout(async () => {
+    pendingMoves.delete(t.id);
+    try {
+      const r = await post(`/api/tasks/${encodeURIComponent(t.id)}/move`, { from: t.stage, to, ...opts });
+      boardToast(esc(r.text || 'Done.'));
+    } catch (e) { boardToast(`Couldn't move it: ${esc(e.message)}`, { ms: 9000 }); }
+    loadBoard(true);
+  }, 10_000));
+  boardToast(`${esc(label)}: ${esc(t.title)}…`, { undo: () => { clearTimeout(pendingMoves.get(t.id)); pendingMoves.delete(t.id); boardToast('Not moved.'); }, ms: 10_000 });
+}
+
+// Drag and drop.
+$('#board').addEventListener('dragstart', (e) => {
+  const card = e.target.closest('[data-bd-task]'), t = card && taskById(card.dataset.bdTask);
+  if (!t) return;
+  e.dataTransfer.setData('text/plain', t.id);
+  e.dataTransfer.effectAllowed = 'move';
+  card.classList.add('dragging');
+  for (const cell of document.querySelectorAll('#board [data-stage]')) cell.classList.add(canMove(t.stage, cell.dataset.stage) ? 'drop-ok' : 'drop-no');
+  $('#board').dataset.dragging = t.id;
+});
+$('#board').addEventListener('dragend', () => {
+  for (const el of document.querySelectorAll('#board .drop-ok, #board .drop-no, #board .drop-on, #board .dragging')) el.classList.remove('drop-ok', 'drop-no', 'drop-on', 'dragging');
+  delete $('#board').dataset.dragging;
+});
+$('#board').addEventListener('dragover', (e) => {
+  const cell = e.target.closest('[data-stage].drop-ok');
+  if (!cell) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  for (const el of document.querySelectorAll('#board .drop-on')) if (el !== cell) el.classList.remove('drop-on');
+  cell.classList.add('drop-on');
+});
+$('#board').addEventListener('drop', (e) => {
+  const cell = e.target.closest('[data-stage].drop-ok'), t = taskById($('#board').dataset.dragging || e.dataTransfer.getData('text/plain'));
+  if (!cell || !t) return;
+  e.preventDefault();
+  askMove(t, cell.dataset.stage);
+});
+
+// The ⋯ menu: the same moves, for the keyboard and touch.
+$('#board').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-bd-menu]');
+  document.querySelector('.bd-menu')?.remove();
+  if (!b) return;
+  e.stopPropagation();
+  const t = taskById(b.dataset.bdMenu), list = t ? targetsOf(t.stage) : [];
+  const m = document.createElement('div');
+  m.className = 'bd-menu';
+  m.setAttribute('role', 'menu');
+  m.innerHTML = `<div class="bd-menu-h">Move to…</div>${list.length ? list.map((to) => `<button type="button" role="menuitem" data-bd-to="${to}">${esc(MOVE_TEXT[to] || to)}</button>`).join('') : '<p class="hint">Nothing from here: this stage is GitHub\'s, or the task is done.</p>'}`;
+  b.closest('.bd-card').append(m);
+  m.querySelector('button')?.focus();
+  m.addEventListener('click', (ev) => { const to = ev.target.closest('[data-bd-to]')?.dataset.bdTo; if (to) { ev.stopPropagation(); m.remove(); askMove(t, to); } });
+  m.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); m.remove(); b.focus(); } });
+}, true);
+document.addEventListener('click', (e) => { if (!e.target.closest('.bd-menu')) document.querySelector('.bd-menu')?.remove(); });
