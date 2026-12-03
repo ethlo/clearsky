@@ -21,7 +21,7 @@ const READS = {
   '/api/actions': ['actions'], '/api/agent-log': ['writes'], '/api/attention': ['lastPoll', 'dataVersion', 'items'], '/api/branches': ['branches'],
   '/api/builds': ['repos', 'checkedAt'], '/api/copilot': ['available', 'cwd', 'skills', 'agent', 'agents', 'commands'],
   '/api/copilot/chat': ['running', 'busy', 'sandboxed'], '/api/copilot/checkpoints': ['checkpoints', 'busy'], '/api/copilot/files': ['files'], '/api/copilot/jobs': ['jobs', 'watchdog'],
-  '/api/copilot/links': ['links', 'live', 'actions'], '/api/copilot/map': ['chats'], '/api/copilot/memory': ['path', 'text', 'max'],
+  '/api/copilot/links': ['links', 'live', 'actions', 'tasks'], '/api/tasks': ['tasks'], '/api/copilot/map': ['chats'], '/api/copilot/memory': ['path', 'text', 'max'],
   '/api/copilot/sessions': ['cwd', 'sessions'], '/api/copilot/usage': ['total', 'today', 'week', 'month'], '/api/dismissed': ['dismissed', 'muted'],
   '/api/doctor': ['checks', 'ready', 'platform', 'tracker'], '/api/handoffs': ['handoffs', 'sandbox'], '/api/jira/projects': ['projects', 'starred'],
   '/api/jira/starred': ['starred'], '/api/links': ['groups'], '/api/modules': ['modules'], '/api/notifications/log': ['log', 'pollMinutes'],
@@ -36,7 +36,7 @@ const READS = {
 
 // Reads that need to be told what to read: without it they say so, and don't fall over.
 const NEEDS = { '/api/copilot/change': 400, '/api/copilot/file': 404, '/api/copilot/job-log': 404, '/api/copilot/outputs': 400, '/api/jira/version': 400, '/api/jira/versions': 400,
-  '/api/pr': 400, '/api/pr/reviewers': 400, '/api/source/nope': 404, '/api/nope': 404, '/nope': 404 };
+  '/api/pr': 400, '/api/pr/reviewers': 400, '/api/source/nope': 404, '/api/tasks/abcdefgh': 404, '/api/nope': 404, '/nope': 404 };
 
 // Changes: POST only, and only with the page's token.
 const WRITES = ['/api/calendar/hidden', '/api/copilot', '/api/copilot/attach', '/api/copilot/close', '/api/copilot/folders', '/api/copilot/jobs/stop',
