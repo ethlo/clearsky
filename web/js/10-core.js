@@ -336,7 +336,7 @@ function view() {
 async function post(url, body) {
   const res = await fetchWithToken(url, { method: 'POST', body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { data });
   return data;
 }
 

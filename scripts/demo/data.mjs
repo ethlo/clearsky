@@ -251,7 +251,9 @@ async function demoTask(d) {
 export async function tasks() {
   const { STAGES } = await import('../../lib/tasks.mjs');
   const { MOVES } = await import('../../lib/tasks.mjs');
-  return { tasks: await Promise.all(DEMO_TASKS.map(demoTask)), stages: STAGES, moves: MOVES };
+  const talks = [{ id: 'demo-talk-cache', title: 'How does the FX cache expire?', updatedAt: ago(2), status: 'waiting', cwd: '~/dev/acme/payments-api' },
+    { id: 'demo-talk-oncall', title: 'Summarise last night\'s alerts', updatedAt: ago(20), status: 'closed', cwd: '~/dev/acme/ops-dashboards' }];
+  return { tasks: await Promise.all(DEMO_TASKS.map(demoTask)), talks, stages: STAGES, moves: MOVES };
 }
 // A move on the board in the demo: checked with the real table, then just shown.
 export async function move(id, { from, to }) {

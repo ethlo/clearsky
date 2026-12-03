@@ -32,11 +32,20 @@ async function loadBoard(quiet = false) {
 
 function boardCard(t) {
   const facts = [t.ticket && t.repo ? t.repo.split('/').pop() : t.repo, t.agent && t.agent !== 'copilot' ? t.agent : '', ORIGIN_TEXT[t.origin] || ''].filter(Boolean).join(' · ');
-  const movable = targetsOf(t.stage).length > 0;
+  const movable = targetsOf(t.stage).length > 0; // drag only where a column takes it; the ⋯ menu is always there
   return `<div class="bd-card s-${esc(t.status)}" role="button" tabindex="0" data-bd-task="${esc(t.id)}"${movable ? ' draggable="true"' : ''} title="${esc(t.title)}: click for its rounds${movable ? ', drag to move it' : ''}">
-    <div class="bd-t"><i class="bd-dot" title="${esc(STATUS_TEXT[t.status] || 'closed')}"></i><b>${esc(t.ticket ? t.title.replace(new RegExp(`^${t.ticket}:?\\s*`), '') : t.title)}</b>${movable ? `<button type="button" class="bd-more" data-bd-menu="${esc(t.id)}" title="Move to…" aria-label="Move to…" aria-haspopup="menu">⋯</button>` : ''}</div>
+    <div class="bd-t"><i class="bd-dot" title="${esc(STATUS_TEXT[t.status] || 'closed')}"></i><b>${esc(t.ticket ? t.title.replace(new RegExp(`^${t.ticket}:?\\s*`), '') : t.title)}</b><button type="button" class="bd-more" data-bd-menu="${esc(t.id)}" title="Open, send a message, move…" aria-label="Actions" aria-haspopup="menu">⋯</button></div>
     <div class="bd-m">${t.ticket ? `<span class="bd-key">${esc(t.ticket)}</span>` : ''}<span class="stage-chip t-${esc(t.chip.tone || 'none')}"><i></i>${esc(t.chip.text)}</span>${t.review?.forced ? `<span class="bd-forced" title="${t.review.skipCheck ? 'You marked it ready: reviewers and before-done check skipped' : 'You marked it ready: reviewers skipped'}">✋${t.review.skipCheck ? '<i class="bd-x">✕</i>' : ''}</span>` : ''}</div>
     <div class="bd-f"><span>${esc(facts)}</span><span>${esc(shortAgo(t.updatedAt))}</span></div></div>`;
+}
+
+// Recent talks under the board, each with Make it a task, so a talk that turned into real work
+// gets into the loop in one click.
+function boardTalks(list) {
+  if (!list.length) return '';
+  return `<details class="bd-talks"${boardData?.tasks?.length ? '' : ' open'}><summary>Recent talks <small>${list.length}</small> <span class="hint">chats that aren't tasks: no automatic reviews, not on the board</span></summary>
+    <ul>${list.map((x) => `<li><i class="bd-dot s-${esc(x.status)}"></i><a href="#copilot" data-bd-open="${esc(x.id)}" data-cwd="${esc(x.cwd || '')}">${esc(x.title)}</a><small>${esc(shortAgo(x.updatedAt))}</small>
+      <button type="button" class="icon-btn small" data-bd-promote="${esc(x.id)}" title="Make it a task: it goes into the review loop and onto the board">Make it a task</button></li>`).join('')}</ul></details>`;
 }
 
 function renderBoard() {
@@ -57,7 +66,8 @@ function renderBoard() {
     <label class="bd-tick"><input type="checkbox" data-bd-tick="needs"${f.needs ? ' checked' : ''}> Needs you only</label>
     <label class="bd-tick"><input type="checkbox" data-bd-tick="merged"${f.merged ? ' checked' : ''}> Hide merged</label>
     ${Object.entries(f).some(([k, v]) => v !== BOARD_DEFAULT[k]) ? '<button type="button" class="qf-clear" data-bd-clear>Clear filters</button>' : ''}</div>`;
-  if (!all.length) { box.innerHTML = `${bar}<p class="hint bd-empty">No tasks yet. A chat shows up here once it is working on code: it changes files, gets reviewed or opens a PR.</p>`; return; }
+  const talks = boardTalks(d.talks || []);
+  if (!all.length) { box.innerHTML = `${bar}<p class="hint bd-empty">No tasks yet. A chat started on a ticket or PR is a task; any other chat is a talk until you make it one. Start one with New task, or make one of your talks a task below.</p>${talks}`; return; }
   const count = (id) => list.filter((t) => t.stage === id).length;
   const head = stages.map((s) => `<div class="bd-col-h${s.github ? ' bd-gh' : ''}" title="${s.github ? 'From GitHub: the PR, its CI and reviewers, and the merge' : ''}"><span>${esc(s.label)}</span><b>${count(s.id)}</b></div>`).join('');
   const lanes = f.group ? [...new Set(list.map((t) => laneOf(t, f.group)))].sort((a, b) => (!a) - (!b) || a.localeCompare(b)) : [''];
@@ -67,7 +77,7 @@ function renderBoard() {
     return `${f.group ? `<div class="bd-lane"><span>${esc(lane || `No ${BOARD_GROUPS[f.group].toLowerCase()}`)} <small>${mine.length}</small></span></div>` : ''}${cells}`;
   }).join('');
   box.innerHTML = `${bar}<div class="bd-scroll"><div class="bd" style="--cols:${stages.length}">${head}${body}</div></div>${list.length ? '' : '<p class="hint bd-empty">No tasks match this filter.</p>'}
-    <div class="bd-bin" data-stage="stop" title="Drop a card here to stop its chat">Drop here to stop the chat</div>`;
+    <div class="bd-bin" data-stage="stop" title="Drop a card here to stop its chat">Drop here to stop the chat</div>${talks}`;
 }
 
 $('#board').addEventListener('change', (e) => {
@@ -100,12 +110,12 @@ const canMove = (from, to) => !!boardData?.moves?.[to]?.from?.includes(from);
 const targetsOf = (from) => Object.keys(boardData?.moves || {}).filter((to) => canMove(from, to));
 const taskById = (id) => (boardData?.tasks || []).find((t) => t.id === id);
 
-function boardToast(html, { undo = null, ms = 6000 } = {}) {
+function boardToast(html, { undo = null, action = null, ms = 6000 } = {}) {
   let el = $('#bd-toast');
   if (!el) { el = document.createElement('div'); el.id = 'bd-toast'; el.setAttribute('role', 'status'); document.body.append(el); }
-  el.innerHTML = `<span>${html}</span>${undo ? '<button type="button" data-bd-undo>Undo</button>' : ''}`;
+  el.innerHTML = `<span>${html}</span>${undo ? '<button type="button" data-bd-undo>Undo</button>' : ''}${action ? `<button type="button" data-bd-act>${esc(action[0])}</button>` : ''}`;
   el.hidden = false;
-  el.onclick = (e) => { if (e.target.closest('[data-bd-undo]')) { el.hidden = true; undo(); } };
+  el.onclick = (e) => { if (e.target.closest('[data-bd-undo]')) { el.hidden = true; undo(); } else if (e.target.closest('[data-bd-act]')) { el.hidden = true; action[1](); } };
   clearTimeout(el._t);
   el._t = setTimeout(() => { el.hidden = true; }, ms);
 }
@@ -140,7 +150,10 @@ function queueMove(t, to, opts) {
     try {
       const r = await post(`/api/tasks/${encodeURIComponent(t.id)}/move`, { from: t.stage, to, ...opts });
       boardToast(esc(r.text || 'Done.'));
-    } catch (e) { boardToast(`Couldn't move it: ${esc(e.message)}`, { ms: 9000 }); }
+    } catch (e) {
+      if (e.data?.needsOpen) boardToast(`Couldn't move it: ${esc(e.message)}.`, { action: ['Open the chat', () => openTaskChat(t)], ms: 12_000 });
+      else boardToast(`Couldn't move it: ${esc(e.message)}`, { ms: 9000 });
+    }
     loadBoard(true);
   }, 10_000));
   boardToast(`${esc(label)}: ${esc(t.title)}…`, { undo: () => { clearTimeout(pendingMoves.get(t.id)); pendingMoves.delete(t.id); boardToast('Not moved.'); }, ms: 10_000 });
@@ -185,10 +198,59 @@ $('#board').addEventListener('click', (e) => {
   const m = document.createElement('div');
   m.className = 'bd-menu';
   m.setAttribute('role', 'menu');
-  m.innerHTML = `<div class="bd-menu-h">Move to…</div>${list.length ? list.map((to) => `<button type="button" role="menuitem" data-bd-to="${to}">${esc(MOVE_TEXT[to] || to)}</button>`).join('') : '<p class="hint">Nothing from here: this stage is GitHub\'s, or the task is done.</p>'}`;
+  m.innerHTML = `<button type="button" role="menuitem" data-bd-act="open">Open the chat</button><button type="button" role="menuitem" data-bd-act="say">Send it a message…</button><button type="button" role="menuitem" data-bd-act="rounds">Rounds and checks</button>
+    <div class="bd-menu-h">Move to…</div>${list.length ? list.map((to) => `<button type="button" role="menuitem" data-bd-to="${to}">${esc(MOVE_TEXT[to] || to)}</button>`).join('') : '<p class="hint">Nothing from here: this stage is GitHub\'s, or the task is done.</p>'}`;
   b.closest('.bd-card').append(m);
   m.querySelector('button')?.focus();
-  m.addEventListener('click', (ev) => { const to = ev.target.closest('[data-bd-to]')?.dataset.bdTo; if (to) { ev.stopPropagation(); m.remove(); askMove(t, to); } });
+  m.addEventListener('click', (ev) => {
+    const to = ev.target.closest('[data-bd-to]')?.dataset.bdTo, act = ev.target.closest('[data-bd-act]')?.dataset.bdAct;
+    if (!to && !act) return;
+    ev.stopPropagation(); m.remove();
+    if (to) askMove(t, to);
+    else if (act === 'open') openTaskChat(t);
+    else if (act === 'say') askSay(t);
+    else openTask(t.id);
+  });
   m.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); m.remove(); b.focus(); } });
 }, true);
 document.addEventListener('click', (e) => { if (!e.target.closest('.bd-menu')) document.querySelector('.bd-menu')?.remove(); });
+
+// Open a task's chat, and send it a message as if you typed it there (which also starts its agent
+// again when it isn't running).
+async function openTaskChat(t) {
+  openChat(true, true);
+  await openSession(t.id, t.cwd || '');
+}
+function askSay(t) {
+  const box = $('#mv');
+  box.hidden = false;
+  $('#mv-name').textContent = `Message: ${t.title}`;
+  $('#mv-body').innerHTML = `<label for="mv-note">What to tell the chat</label><textarea id="mv-note" rows="4" data-talk spellcheck="true" placeholder="e.g. Carry on. Or: the test still fails on CI, look at the log."></textarea>
+    <p class="hint">Opens the chat and sends this as your message.</p>`;
+  $('#mv-ok').textContent = 'Send';
+  $('#mv-ok').onclick = async () => {
+    const text = $('#mv-note').value.trim();
+    if (!text) return;
+    box.hidden = true;
+    await openTaskChat(t);
+    send(text);
+  };
+  $('#mv-note').focus();
+}
+$('#tasks-new').onclick = () => {
+  newChat();
+  chat.nextKind = 'task';
+  openChat(true, true);
+  chatSub();
+  $('#chat-text').focus();
+};
+$('#board').addEventListener('click', async (e) => {
+  const open = e.target.closest('[data-bd-open]'), promote = e.target.closest('[data-bd-promote]');
+  if (open) { e.preventDefault(); openTaskChat({ id: open.dataset.bdOpen, cwd: open.dataset.cwd }); }
+  if (promote) {
+    promote.disabled = true;
+    try { await post('/api/copilot/kind', { chat: promote.dataset.bdPromote, kind: 'task' }); boardToast('It is a task now: its next DONE: starts a review.'); }
+    catch (err) { boardToast(`Couldn't change it: ${esc(err.message)}`); }
+    loadBoard(true);
+  }
+});
