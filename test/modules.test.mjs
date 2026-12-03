@@ -42,3 +42,25 @@ test('"Merge it" merges your PR the way the repo allows, and says why GitHub ref
   assert.deepEqual(await gh.mergePr('acme/api', 7), { method: 'merge' });
   assert.deepEqual(calls.at(-1), ['PUT', 'https://gh.test/repos/acme/api/pulls/7/merge', { merge_method: 'merge' }]);
 });
+
+test('prFacts says what GitHub knows of PRs by number: open with its reviews, merged, closed, or none', async () => {
+  const { createGitHub } = await import('../lib/modules/github.mjs');
+  let query;
+  const pr = (o) => ({ __typename: 'PullRequest', url: 'u', state: 'OPEN', merged: false, isDraft: false, reviews: { nodes: [] }, reviewRequests: { nodes: [] }, ...o });
+  const http = async (url, o) => { query = o.body.query; return { data: {
+    viewer: { login: 'me' },
+    p0: { issueOrPullRequest: pr({ reviewRequests: { nodes: [{ requestedReviewer: { __typename: 'User', login: 'sam' } }] } }) },
+    p1: { issueOrPullRequest: pr({ state: 'MERGED', merged: true }) },
+    p2: { issueOrPullRequest: pr({ state: 'CLOSED' }) },
+    p3: { issueOrPullRequest: { __typename: 'Issue' } },
+    p4: null,
+  } }; };
+  const gh = createGitHub({ config: { github: { api: 'https://gh.test', token: 't' } }, http, execFileP: async () => ({ stdout: '' }), daysAgoIso: () => '' });
+  const m = await gh.prFacts([1, 2, 3, 4, 5].map((number) => ({ repo: 'acme/app', number })));
+  assert.match(query, /p0: repository\(owner: "acme", name: "app"\) \{ issueOrPullRequest\(number: 1\)/);
+  assert.equal(m.get('acme/app#1').state, 'open');
+  assert.deepEqual(m.get('acme/app#1').pendingReviewers, ['sam']);
+  assert.deepEqual([2, 3, 4, 5].map((n) => m.get(`acme/app#${n}`).state), ['merged', 'closed', 'none', 'none']);
+  // Names that could break the query aren't asked.
+  assert.equal((await gh.prFacts([{ repo: 'acme/app") { x }', number: 1 }])).size, 0);
+});

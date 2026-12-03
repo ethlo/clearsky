@@ -18,7 +18,9 @@ test('the stage follows the chat, its review, its check and its PRs', () => {
   // GitHub's facts win once the chat is free.
   assert.equal(stageOf({ status: 'waiting', review: rec({ verdict: 'ready' }), prs: [{ state: 'open', draft: true }] }), 'pr');
   assert.equal(stageOf({ status: 'waiting', prs: [{ state: 'open', draft: false, ci: 'PENDING' }] }), 'ci');
-  assert.equal(stageOf({ status: 'closed', prs: [{ state: 'gone' }] }), 'merged');
+  assert.equal(stageOf({ status: 'closed', prs: [{ state: 'merged' }] }), 'merged');
+  // A closed (not merged) PR leaves the task where its review is.
+  assert.equal(stageOf({ status: 'closed', review: { verdict: 'ready' }, prs: [{ state: 'closed' }] }), 'ready');
   // A busy chat on an open PR is working on it again.
   assert.equal(stageOf({ status: 'working', prs: [{ state: 'open', ci: 'FAILURE' }] }), 'working');
   assert.deepEqual(STAGES.filter((s) => s.github).map((s) => s.id), ['pr', 'ci', 'merged']);
@@ -54,9 +56,25 @@ test('the timeline lists reviews and checks oldest first', () => {
 test('PRs are matched to the open list by number or branch', () => {
   const open = [{ repo: 'acme/app', number: 5, branch: 'feat', draft: false, ci: 'SUCCESS', url: 'u' }];
   const prs = prsOf([{ repo: 'acme/app', branch: 'feat' }, { repo: 'acme/app', number: 5 }, { repo: 'acme/app', number: 4 }, { repo: 'acme/app', branch: 'other' }], open);
-  assert.deepEqual(prs.map((p) => [p.number, p.state]), [[5, 'open'], [4, 'gone']]);
-  // Without GitHub data nothing is called gone.
-  assert.deepEqual(prsOf([{ repo: 'acme/app', number: 4 }], [], { fresh: false }), []);
+  // #4 isn't among your open PRs, but GitHub hasn't said what it is: left out, not merged.
+  assert.deepEqual(prs.map((p) => [p.number, p.state]), [[5, 'open']]);
+});
+
+test('a PR missing from your open PRs is only merged when GitHub says so', () => {
+  const facts = new Map([
+    ['acme/app#4', { state: 'open', ci: 'PENDING', pendingReviewers: ['sam'] }], // someone else's, or another org
+    ['acme/app#6', { state: 'merged' }],
+    ['acme/app#7', { state: 'closed' }],
+    ['acme/app#8', { state: 'none' }], // an issue the chat commented on
+  ]);
+  const prs = prsOf([4, 6, 7, 8, 9].map((number) => ({ repo: 'acme/app', number })), [], { facts });
+  assert.deepEqual(prs.map((p) => [p.number, p.state]), [[4, 'open'], [6, 'merged'], [7, 'closed']]);
+  // An open PR waiting for reviewers is CI and reviewers, never Merged, even beside a merged one.
+  const t = { status: 'closed', prs: prs.filter((p) => p.number !== 6 && p.number !== 7) };
+  assert.equal(stageOf(t), 'ci');
+  assert.deepEqual(chipOf(t), { text: 'CI running', tone: 'wait' });
+  assert.equal(stageOf({ status: 'closed', prs }), 'ci');
+  assert.equal(stageOf({ status: 'closed', prs: prsOf([{ repo: 'acme/app', number: 6 }], [], { facts }) }), 'merged');
 });
 
 test('the demo tasks show the board at every Clearsky and GitHub stage but plain work', async () => {
