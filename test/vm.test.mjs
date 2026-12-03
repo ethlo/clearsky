@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as netListen, connect as netDial } from 'node:net';
-import { vmSupport, mavenSettings, javaEnv, cloudConfig, vmArgs, pullFailure, VM_DOMAINS, VM_NO_PROXY, dockerClient, FIREWALL, VmImage, ChatVm, reapOrphans, cpuSample, cpuBusy, vmsLoad, vmSize, VM_DEFAULT, loginForwarder, loginHead, folderSync, applyDeletions, mavenCacheSync, vmExitText, hostContainers, registryLoginHint, listeningPorts, forwardTarget, speaksTls, pullRefs, refusedRefs, imageNamed, imageRefs, registryLogins } from '../lib/vm.mjs';
+import { vmSupport, mavenSettings, javaEnv, cloudConfig, vmArgs, pullFailure, VM_DOMAINS, VM_NO_PROXY, dockerClient, FIREWALL, VmImage, ChatVm, reapOrphans, cpuSample, cpuBusy, vmsLoad, vmSize, VM_DEFAULT, loginForwarder, loginHead, folderSync, applyDeletions, mavenCacheSync, vmExitText, hostContainers, registryLoginHint, listeningPorts, forwardTarget, speaksTls, validHostname, loopbackName, pullRefs, refusedRefs, imageNamed, imageRefs, registryLogins } from '../lib/vm.mjs';
 import { registryWrite, githubFilter } from '../lib/github-gate.mjs';
 import { srtSettings } from '../lib/sandbox.mjs';
 import { needs, serveBroker } from '../lib/broker.mjs';
@@ -479,6 +479,10 @@ net.createServer((c) => { const u = net.connect(Number(spec[3]), spec[2], () => 
     const host = Number(new URL(url).port);
     assert.ok(host && host !== guest);
     assert.equal(await vm.open(guest), url, 'opened once');
+    assert.equal(await vm.open(guest, { host: 'app.example.test' }), `http://app.example.test:${host}/`, 'same forward, under a name');
+    assert.equal(vm.view().ports[0].url, `http://app.example.test:${host}/`);
+    await assert.rejects(vm.open(guest, { host: 'a b' }), /not a host name/);
+    assert.equal(await vm.open(guest), url);
     const said = await new Promise((done) => { let b = ''; netDial(host, '127.0.0.1').on('data', (d) => { b += d; }).on('end', () => done(b)); });
     assert.equal(said, 'hello from the VM');
     assert.equal(vm.view().ports[0].url, url);
@@ -510,3 +514,16 @@ test('a forwarded port that speaks HTTPS is opened as https://', { skip: !onPath
   } finally { for (const s of [tls, plain, quiet]) s.close(); }
 });
 function onPathTest(bin) { return (process.env.PATH || '').split(':').some((d) => d && existsSync(join(d, bin))); }
+
+test('host names for an opened VM port, and the browser window that maps one to this machine', async () => {
+  const { openAs } = await import('../lib/browser.mjs');
+  for (const h of ['localhost', 'app.example.test', 'a-b.c1.local']) assert.ok(validHostname(h), h);
+  for (const h of ['', 'a b', '-a.test', 'a-.test', 'a..b', 'a/b', 'x'.repeat(64), 'host:80', '1.2.3.4 evil']) assert.ok(!validHostname(h), h);
+  assert.ok(loopbackName('localhost') && loopbackName('app.localhost') && loopbackName('127.0.0.1'));
+  assert.ok(!loopbackName('app.example.test') && !loopbackName('localhost.example.test'));
+  const calls = [];
+  const args = openAs('https://app.example.test:9090/', 'App.Example.test', { browser: '/usr/bin/chromium', dir: '/h/vm-browser', spawn: (b, a, o) => { calls.push([b, a, o]); return { unref() {} }; } });
+  assert.deepEqual(calls[0][1], ['--user-data-dir=/h/vm-browser/app.example.test', '--host-resolver-rules=MAP App.Example.test 127.0.0.1', '--no-first-run', '--no-default-browser-check', '--new-window', 'https://app.example.test:9090/']);
+  assert.equal(args, calls[0][1]);
+  assert.equal(openAs('http://x.test:1/', 'x.test', { browser: null, dir: '/h', spawn: () => { throw new Error('no'); } }), false);
+});

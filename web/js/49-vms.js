@@ -9,32 +9,61 @@ let vmsData = null, vmsLoading = false;
 
 // The ports servers listen on in a VM, each with Open: Clearsky forwards it to localhost here
 // (POST /api/vm/open) and it opens in your browser. Used by the chat's VM panel and the VMs view.
+// Name… opens it under a host name of your choosing instead (an app whose login only returns to
+// that name): kept in this browser per folder and port, and opened in a browser window that maps
+// the name to this machine, so the hosts file needn't change (lib/browser.mjs openAs).
+const vmNameKey = (cwd, port) => `clearsky.vmHost:${cwd}:${port}`;
+const vmName = (cwd, port) => { try { return localStorage.getItem(vmNameKey(cwd, port)) || ''; } catch { return ''; } };
+const vmLoopback = (h) => !h || /^(localhost|127\.0\.0\.1)$|\.localhost$/i.test(h);
+const vmNotes = new Map(); // `${chat}:${port}` → the hosts line, when no browser could map the name
 function vmPortsHtml(chatId, v) {
   const ports = v?.ports || [];
   if (v?.state !== 'running' || !ports.length) return '';
   // A container's published port says which container it is.
   const ctrOf = (p) => (v.containers || []).find((c) => new RegExp(`:${p}->`).test(c.ports || ''));
+  const at = `data-chat-id="${esc(chatId)}" data-cwd="${esc(v.cwd || '')}"`;
   return `<div class="vm-ports"><div class="vm-lbl" title="Servers listening in the VM. Open forwards one to localhost on this machine (only this machine can reach it) and opens it in your browser.">Listening in the VM</div>
-    ${ports.map((p) => { const c = ctrOf(p.port), who = c ? c.name : p.process; return `<div class="vm-port"><code>${p.port}</code><span>${esc(who || '')}</span>
-      ${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" title="Forwarded to this machine">${esc(p.url.replace(/^http:\/\/|\/$/g, ''))} ${icon('link', 11)}</a>
-        <button class="chip" type="button" data-vm-close="${esc(chatId)}" data-port="${p.port}" title="Stop forwarding this port">Close</button>`
-      : `<button class="chip" type="button" data-vm-open="${esc(chatId)}" data-port="${p.port}" title="Forward to localhost on this machine and open in your browser">Open</button>`}</div>`; }).join('')}</div>`;
+    ${ports.map((p) => {
+      const c = ctrOf(p.port), who = c ? c.name : p.process, name = vmName(v.cwd || '', p.port), note = vmNotes.get(`${chatId}:${p.port}`);
+      const named = !vmLoopback(name);
+      const link = p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" ${named ? `data-vm-open="1" ${at} data-port="${p.port}"` : ''} title="${named ? 'Opens in a window that knows this name' : 'Forwarded to this machine'}">${esc(p.url.replace(/^http:\/\/|\/$/g, ''))} ${icon('link', 11)}</a>` : '';
+      return `<div class="vm-port"><code>${p.port}</code><span>${esc(who || '')}</span>${link}
+      <button class="chip" type="button" data-vm-name="1" ${at} data-port="${p.port}" title="${esc(name ? `Opens as ${name}. Change or clear the name` : 'Open under a host name of your choosing (an app whose login only returns to that name), without changing the hosts file')}">${name && named ? esc(name) : 'Name…'}</button>
+      ${p.url ? `<button class="chip" type="button" data-vm-close="${esc(chatId)}" data-port="${p.port}" title="Stop forwarding this port">Close</button>`
+        : `<button class="chip" type="button" data-vm-open="1" ${at} data-port="${p.port}" title="Forward to this machine and open in your browser">Open</button>`}</div>
+      ${note ? `<div class="vm-port-note">No Chromium browser to map the name with. Add this line to your hosts file: <code>${esc(note)}</code> <button class="chip" type="button" data-copy-text="${esc(note)}">Copy</button></div>` : ''}`;
+    }).join('')}</div>`;
+}
+async function vmOpen(b) {
+  const port = Number(b.dataset.port), chat = b.dataset.chatId, host = vmName(b.dataset.cwd || '', port);
+  // A window opened after waiting isn't a click any more and gets blocked: open it now, fill it in after.
+  const w = APP_WINDOW || !vmLoopback(host) ? null : window.open('', '_blank');
+  try {
+    const r = await post('/api/vm/open', { chat, port, ...(host ? { host } : {}) });
+    vmNotes.delete(`${chat}:${port}`);
+    if (r.hostsLine) vmNotes.set(`${chat}:${port}`, r.hostsLine);
+    else if (!r.opened) { if (w) { w.opener = null; w.location = r.url; } else window.open(r.url, '_blank', 'noopener'); }
+  } catch (err) { w?.close(); b.disabled = false; b.title = `Couldn't open it: ${err.message}`; b.textContent = 'Retry'; return false; }
+  return true;
 }
 document.addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-vm-open],[data-vm-close]');
+  const copy = e.target.closest('.vm-port-note [data-copy-text]');
+  if (copy) { navigator.clipboard?.writeText(copy.dataset.copyText).then(() => { copy.textContent = 'Copied'; }, () => {}); return; }
+  const b = e.target.closest('[data-vm-open],[data-vm-close],[data-vm-name]');
   if (!b) return;
   e.preventDefault();
-  b.disabled = true;
-  const port = Number(b.dataset.port);
-  if (b.dataset.vmClose) { await post('/api/vm/close', { chat: b.dataset.vmClose, port }).catch(() => {}); }
-  else {
-    // A window opened after waiting isn't a click any more and gets blocked: open it now, fill it in after.
-    const w = APP_WINDOW ? null : window.open('', '_blank');
-    try {
-      const { url } = await post('/api/vm/open', { chat: b.dataset.vmOpen, port });
-      if (w) { w.opener = null; w.location = url; } else window.open(url, '_blank', 'noopener');
-    } catch (err) { w?.close(); b.disabled = false; b.title = `Couldn't open it: ${err.message}`; b.textContent = 'Retry'; return; }
-  }
+  if (b.dataset.vmName) {
+    const key = vmNameKey(b.dataset.cwd || '', b.dataset.port);
+    const was = vmName(b.dataset.cwd || '', b.dataset.port);
+    const name = prompt('Open this port as which host name? (empty: localhost)', was);
+    if (name == null) return;
+    const h = name.trim().toLowerCase();
+    if (h && !/^[a-z0-9.-]{1,253}$/.test(h)) { b.title = 'Not a host name'; return; }
+    try { if (h) localStorage.setItem(key, h); else localStorage.removeItem(key); } catch {}
+    vmNotes.delete(`${b.dataset.chatId}:${b.dataset.port}`);
+    if (h) { b.disabled = true; if (!(await vmOpen(b))) return; }
+  } else if (b.dataset.vmClose) { b.disabled = true; await post('/api/vm/close', { chat: b.dataset.vmClose, port: Number(b.dataset.port) }).catch(() => {}); }
+  else { b.disabled = true; if (!(await vmOpen(b))) return; }
   if (typeof drawVm === 'function' && !$('#chat').hidden) drawVm();
   if (!$('#v-vms').hidden) loadVms();
 });
