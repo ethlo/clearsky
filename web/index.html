@@ -43,6 +43,7 @@
     </div>
     <div class="grp" data-grp="agent">
       <button type="button" class="sg" title="Hide or show these pages">Agent</button>
+      <a class="ni" href="#tasks" data-nav="tasks" title="Every chat as a task on the pipeline: working, checks, review, ready, the PR and the merge"><span class="ico" data-i="board"></span><span class="lab">Tasks</span></a>
       <a class="ni" href="#handoffs" data-nav="handoffs" title="PRs and tickets you handed to the agent to work on by itself"><span class="ico" data-i="handoff"></span><span class="lab">Hand-offs</span><b id="n-handoffs"></b></a>
       <a class="ni" href="#schedules" data-nav="schedules" title="Chats that start by themselves at times you pick"><span class="ico" data-i="clock"></span><span class="lab">Schedules</span></a>
       <a class="ni" href="#changes" data-nav="changes" title="What the agent changed as you on GitHub and Jira, from its sandbox"><span class="ico" data-i="spark"></span><span class="lab">Changes</span></a>
@@ -102,6 +103,11 @@
       <input type="search" id="srv-filter" class="links-filter" placeholder="Filter" aria-label="Filter servers"><span class="spacer"></span>
       <div class="vh-acts"><button type="button" class="icon-btn" id="srv-refresh" title="Read the config again" aria-label="Read the config again"><span data-i="refresh" data-size="14"></span></button></div></header>
     <div class="view-b"><div class="page" id="servers"></div></div>
+  </section>
+  <section class="view" id="v-tasks" hidden>
+    <header class="vh"><h1 title="Every chat is a task on one pipeline. A card opens the task with its review rounds and checks.">Tasks</h1><span class="sub" id="tasks-sub"></span><span class="spacer"></span>
+      <div class="vh-acts"><button type="button" class="icon-btn" id="tasks-refresh" title="Look again" aria-label="Look again"><span data-i="refresh" data-size="14"></span></button></div></header>
+    <div class="view-b"><div class="page bd-page" id="board"></div></div>
   </section>
   <section class="view" id="v-vms" hidden>
     <header class="vh"><h1 title="The VMs __AGENT__'s chats run Docker builds in (Testcontainers). Settings → Agent sets how many run at the same time; other chats wait in line and start on their own.">VMs</h1><span class="sub" id="vms-sub"></span><span class="spacer"></span>

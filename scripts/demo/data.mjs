@@ -208,16 +208,30 @@ export function vms(now = Date.now()) {
 
 // Tasks on the pipeline (/api/tasks, lib/tasks.mjs): chats at different stages, worked out by the
 // same functions as the real ones, with a round timeline for the single-task view.
+const ready = (round = 1) => ({ round, limit: 3, verdict: 'ready', status: 'done', changeId: `r${round}e7d6c5b4a`, findings: 0 });
+const openPr = (repo, number, o = {}) => ({ repo, number, url: `https://github.com/${repo}/pull/${number}`, state: 'open', draft: false, ci: 'SUCCESS', pendingReviewers: [], approvals: [], changesRequested: [], ...o });
 const DEMO_TASKS = [
-  { id: 'demo-pay412-refunds', title: 'PAY-412: Partial refunds', status: 'working', repo: 'acme/payments-api', ticket: 'PAY-412',
+  { id: 'demo-pay412-refunds', title: 'PAY-412: Partial refunds', status: 'working', repo: 'acme/payments-api', ticket: 'PAY-412', age: 0.2,
     review: { round: 2, limit: 3, verdict: 'fix_first', status: 'done', changeId: 'a1b2c3d4e5', findings: 2 } },
-  { id: 'demo-web1311-cart', title: 'WEB-1311: Cart badge count', status: 'waiting', repo: 'acme/web-shop', ticket: 'WEB-1311',
-    review: { round: 1, limit: 3, verdict: 'ready', status: 'done', changeId: '9f8e7d6c5b', findings: 0 } },
-  { id: 'demo-pay415-webhooks', title: 'PAY-415: Webhook retry', status: 'waiting', repo: 'acme/payments-api', ticket: 'PAY-415',
+  { id: 'demo-web1311-cart', title: 'WEB-1311: Cart badge count', status: 'waiting', repo: 'acme/web-shop', ticket: 'WEB-1311', age: 0.4, review: ready() },
+  { id: 'demo-pay415-webhooks', title: 'PAY-415: Webhook retry', status: 'waiting', repo: 'acme/payments-api', ticket: 'PAY-415', age: 1.1,
     review: { round: 3, limit: 3, verdict: 'fix_first', status: 'done', changeId: '5a6b7c8d9e', findings: 1, limitAt: '5a6b7c8d9e' } },
-  { id: 'demo-ops77-alerts', title: 'OPS-77: Alert on refund backlog', status: 'waiting', repo: 'acme/ops-dashboards', ticket: 'OPS-77',
-    review: { round: 1, limit: 3, verdict: 'ready', status: 'done', changeId: '0d1e2f3a4b', findings: 0 },
-    prs: [{ repo: 'acme/ops-dashboards', number: 214, url: 'https://github.com/acme/ops-dashboards/pull/214', state: 'open', draft: false, ci: 'PENDING', pendingReviewers: ['sam'], approvals: [], changesRequested: [] }] },
+  { id: 'demo-ops77-alerts', title: 'OPS-77: Alert on refund backlog', status: 'waiting', repo: 'acme/ops-dashboards', ticket: 'OPS-77', age: 3, review: ready(),
+    prs: [openPr('acme/ops-dashboards', 214, { ci: 'PENDING', pendingReviewers: ['sam'] })] },
+  { id: 'demo-web1318-search', title: 'WEB-1318: Search suggestions', status: 'working', repo: 'acme/web-shop', ticket: 'WEB-1318', age: 0.1, agent: 'claude', check: { state: 'running' } },
+  { id: 'demo-pay420-ledger', title: 'PAY-420: Ledger export to CSV', status: 'working', repo: 'acme/payments-api', ticket: 'PAY-420', age: 0.05,
+    review: { round: 1, limit: 3, verdict: null, status: 'running', changeId: 'c0ffee1234', findings: null } },
+  { id: 'demo-web1302-a11y', title: 'WEB-1302: Checkout form labels', status: 'needs-you', repo: 'acme/web-shop', ticket: 'WEB-1302', age: 0.3, agent: 'claude' },
+  { id: 'demo-pay399-fx', title: 'PAY-399: FX rate cache', status: 'waiting', repo: 'acme/payments-api', ticket: 'PAY-399', age: 6, review: ready(2),
+    prs: [openPr('acme/payments-api', 491, { draft: true, ci: null })] },
+  { id: 'demo-ops71-dash', title: 'OPS-71: Payments latency panel', status: 'waiting', repo: 'acme/ops-dashboards', ticket: 'OPS-71', age: 20, review: ready(),
+    prs: [openPr('acme/ops-dashboards', 209, { ci: 'FAILURE' })] },
+  { id: 'demo-web1290-promo', title: 'WEB-1290: Promo code banner', status: 'closed', repo: 'acme/web-shop', ticket: 'WEB-1290', age: 30, review: ready(),
+    prs: [{ repo: 'acme/web-shop', number: 1299, url: 'https://github.com/acme/web-shop/pull/1299', state: 'gone' }] },
+  { id: 'demo-sched-deps', title: 'Weekly: bump dependencies', status: 'waiting', repo: 'acme/payments-api', ticket: null, age: 9, origin: 'schedule', review: ready(),
+    prs: [openPr('acme/payments-api', 495, { approvals: ['sam'] })] },
+  { id: 'demo-handoff-flaky', title: 'Flaky test: RefundServiceIT', status: 'working', repo: 'acme/payments-api', ticket: null, age: 0.6, origin: 'handoff',
+    review: { round: 1, limit: 3, verdict: 'fix_first', status: 'done', changeId: 'f1a2b3c4d5', findings: 3 } },
 ];
 const demoTimeline = (id) => (id !== 'demo-pay412-refunds' ? [] : [
   { at: ago(1.6), kind: 'check', what: 'npm test', passed: true, code: 0 },
@@ -228,12 +242,15 @@ const demoTimeline = (id) => (id !== 'demo-pay412-refunds' ? [] : [
 ]);
 async function demoTask(d) {
   const { stageOf, chipOf } = await import('../../lib/tasks.mjs');
-  const t = { status: d.status, review: d.review, check: null, prs: d.prs || [] };
+  const t = { status: d.status, review: d.review || null, check: d.check || null, prs: d.prs || [] };
   const stage = stageOf(t);
-  return { id: d.id, title: d.title, status: d.status, updatedAt: ago(0.5), cwd: `~/dev/${d.repo}`, agent: 'copilot', stage, chip: chipOf(t, stage), repo: d.repo, ticket: d.ticket, prs: t.prs,
-    review: { ...d.review, change: d.review.changeId.slice(0, 8), atLimit: !!d.review.limitAt }, check: null };
+  return { id: d.id, title: d.title, status: d.status, updatedAt: ago(d.age || 0.5), cwd: `~/dev/${d.repo}`, agent: d.agent || 'copilot', stage, chip: chipOf(t, stage), repo: d.repo, ticket: d.ticket, prs: t.prs,
+    origin: d.origin || 'here', review: d.review ? { ...d.review, change: d.review.changeId.slice(0, 8), atLimit: !!d.review.limitAt } : null, check: t.check };
 }
-export async function tasks() { return { tasks: await Promise.all(DEMO_TASKS.map(demoTask)) }; }
+export async function tasks() {
+  const { STAGES } = await import('../../lib/tasks.mjs');
+  return { tasks: await Promise.all(DEMO_TASKS.map(demoTask)), stages: STAGES };
+}
 export async function task(id) {
   const d = DEMO_TASKS.find((x) => x.id === id);
   if (!d) return null;

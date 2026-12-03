@@ -20,6 +20,7 @@ document.addEventListener('click', (e) => {
 let current = 'inbox', returnTo = 'inbox', openChatSkip = false;
 function route() {
   let h = location.hash.slice(1) || 'inbox';
+  if (h.startsWith('tasks?')) h = 'tasks'; // the board keeps its filter after the ?
   // Old links: the Personal tab is now each personal source's own page.
   if (h === 'personal') {
     const p = extraSources.find((x) => x.area === 'personal');
@@ -44,6 +45,7 @@ function route() {
   $('#v-versions').hidden = h !== 'versions';
   $('#v-servers').hidden = h !== 'servers';
   $('#v-vms').hidden = h !== 'vms';
+  $('#v-tasks').hidden = h !== 'tasks';
   $('#v-map').hidden = h !== 'map';
   $('#v-usage').hidden = h !== 'usage';
   $('#v-links').hidden = h !== 'links' && h !== 'links-personal';
@@ -62,6 +64,7 @@ function route() {
   if (h === 'versions') loadVersions(false);
   if (h === 'servers') loadServers();
   if (h === 'vms') loadVms();
+  if (h === 'tasks') loadBoard();
   if (h === 'map') renderMap();
   if (h === 'usage') loadUsage(false);
   if (h === 'links' || h === 'links-personal') renderLinks(h === 'links' ? 'work' : 'personal');
