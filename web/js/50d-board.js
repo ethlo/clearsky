@@ -1,7 +1,8 @@
 // Tasks: every chat as a card on the pipeline (GET /api/tasks, lib/tasks.mjs), one column per
 // stage with a count, optionally in lanes by repo, ticket, project or agent. The filter decides
 // what shows: mine (chats you're in, here or in a terminal) or all (with scheduled runs and
-// hand-offs), a repo, an agent, needs you only, and hide merged. The filter is kept in the address
+// hand-offs), a repo, an agent, needs you only, and merged tasks (the last day's, all or none:
+// a merged task drops off a day after its merge). The filter is kept in the address
 // bar (#tasks?…), so a view can be bookmarked. A card opens the task (web/js/50c-task.js).
 
 let boardData = null, boardTimer = null;
@@ -19,8 +20,11 @@ function setBoardFilter(f) {
   renderBoard();
 }
 const laneOf = (t, g) => (g === 'repo' ? t.repo : g === 'ticket' ? t.ticket : g === 'project' ? t.ticket?.split('-')[0] : g === 'agent' ? t.agent : null) || '';
+const DAY = 864e5;
+// A merged task from more than a day ago (by its merge; without a merge time, by its last activity).
+const oldMerged = (t) => t.stage === 'merged' && Date.now() - Date.parse(t.mergedAt || t.updatedAt || 0) > DAY;
 const shown = (t, f) => (f.who === 'all' || t.origin === 'here' || t.origin === 'outside') && (!f.repo || t.repo === f.repo) && (!f.agent || t.agent === f.agent)
-  && (!f.needs || t.stage === 'needs') && (!f.merged || t.stage !== 'merged');
+  && (!f.needs || t.stage === 'needs') && (t.stage !== 'merged' || f.merged === 'all' || (f.merged === '' && !oldMerged(t)));
 
 async function loadBoard(quiet = false) {
   if (!boardData && !quiet) $('#board').innerHTML = skeleton(3);
@@ -76,12 +80,13 @@ function renderBoard() {
     ${opts('repo', 'Repo')}${opts('agent', 'Agent')}
     <select class="qf${f.group ? ' on' : ''}" data-bd="group" aria-label="Lanes">${Object.entries(BOARD_GROUPS).map(([k, v]) => `<option value="${k}"${f.group === k ? ' selected' : ''}>${k ? `Lanes: ${v}` : v}</option>`).join('')}</select>
     <label class="bd-tick"><input type="checkbox" data-bd-tick="needs"${f.needs ? ' checked' : ''}> Needs you only</label>
-    <label class="bd-tick"><input type="checkbox" data-bd-tick="merged"${f.merged ? ' checked' : ''}> Hide merged</label>
+    <select class="qf${f.merged ? ' on' : ''}" data-bd="merged" aria-label="Merged tasks" title="A merged task drops off the board a day after its merge">${[['', 'Merged: last day'], ['all', 'Merged: all'], ['none', 'Merged: none']].map(([k, v]) => `<option value="${k}"${f.merged === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
     ${Object.entries(f).some(([k, v]) => v !== BOARD_DEFAULT[k]) ? '<button type="button" class="qf-clear" data-bd-clear>Clear filters</button>' : ''}</div>`;
   const talks = boardTalks(d.talks || []);
   if (!all.length) { box.innerHTML = `${bar}<p class="hint bd-empty">No tasks yet. A chat started on a ticket or PR is a task; any other chat is a talk until you make it one. Start one with New task, or make one of your talks a task below.</p>${talks}`; return; }
   const count = (id) => list.filter((t) => t.stage === id).length;
-  const head = stages.map((s) => `<div class="bd-col-h${s.github ? ' bd-gh' : ''}" title="${s.github ? 'From GitHub: the PR, its CI and reviewers, and the merge' : ''}"><span>${esc(s.label)}</span><b>${count(s.id)}</b></div>`).join('');
+  const older = all.filter((t) => oldMerged(t) && shown(t, { ...f, merged: 'all' })).length;
+  const head = stages.map((s) => `<div class="bd-col-h${s.github ? ' bd-gh' : ''}" title="${s.github ? 'From GitHub: the PR, its CI and reviewers, and the merge' : ''}"><span>${esc(s.label)}</span><b>${count(s.id)}</b>${s.id === 'merged' && f.merged === '' && older ? `<button type="button" class="linkish bd-older" data-bd-older title="Merged more than a day ago">+${older} older</button>` : ''}</div>`).join('');
   const lanes = f.group ? [...new Set(list.map((t) => laneOf(t, f.group)))].sort((a, b) => (!a) - (!b) || a.localeCompare(b)) : [''];
   const body = lanes.map((lane) => {
     const mine = list.filter((t) => !f.group || laneOf(t, f.group) === lane);
@@ -102,6 +107,7 @@ $('#board').addEventListener('click', (e) => {
   const who = e.target.closest('[data-bd-who]');
   if (who) return setBoardFilter({ ...boardFilter(), who: who.dataset.bdWho });
   if (e.target.closest('[data-bd-clear]')) return setBoardFilter({ ...BOARD_DEFAULT });
+  if (e.target.closest('[data-bd-older]')) return setBoardFilter({ ...boardFilter(), merged: 'all' });
   const card = e.target.closest('[data-bd-task]');
   const act = e.target.closest('[data-bd-do]');
   if (card && act) {

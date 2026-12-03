@@ -227,7 +227,7 @@ const DEMO_TASKS = [
   { id: 'demo-ops71-dash', title: 'OPS-71: Payments latency panel', status: 'waiting', repo: 'acme/ops-dashboards', ticket: 'OPS-71', age: 20, review: ready(),
     prs: [openPr('acme/ops-dashboards', 209, { ci: 'FAILURE' })] },
   { id: 'demo-web1290-promo', title: 'WEB-1290: Promo code banner', status: 'closed', repo: 'acme/web-shop', ticket: 'WEB-1290', age: 30, review: ready(),
-    prs: [{ repo: 'acme/web-shop', number: 1299, url: 'https://github.com/acme/web-shop/pull/1299', state: 'merged' }] },
+    prs: [{ repo: 'acme/web-shop', number: 1299, url: 'https://github.com/acme/web-shop/pull/1299', state: 'merged', mergedAt: ago(28) }] },
   { id: 'demo-sched-deps', title: 'Weekly: bump dependencies', status: 'waiting', repo: 'acme/payments-api', ticket: null, age: 9, origin: 'schedule', review: ready(),
     prs: [openPr('acme/payments-api', 495, { approvals: ['sam'] })] },
   { id: 'demo-handoff-flaky', title: 'Flaky test: RefundServiceIT', status: 'working', repo: 'acme/payments-api', ticket: null, age: 0.6, origin: 'handoff',
@@ -242,10 +242,10 @@ const demoTimeline = (id) => (id !== 'demo-pay412-refunds' ? [] : [
 ]);
 const demoMoved = new Map(); // id -> the stage you moved it to, while the demo runs
 async function demoTask(d) {
-  const { stageOf, chipOf } = await import('../../lib/tasks.mjs');
+  const { stageOf, chipOf, mergedAtOf } = await import('../../lib/tasks.mjs');
   const t = { status: d.status, review: d.review || null, check: d.check || null, prs: d.prs || [] };
   const stage = demoMoved.get(d.id) || stageOf(t);
-  return { id: d.id, title: d.title, status: d.status, updatedAt: ago(d.age || 0.5), cwd: `~/dev/${d.repo}`, agent: d.agent || 'copilot', stage, chip: chipOf(t, stage), repo: d.repo, ticket: d.ticket, prs: t.prs,
+  return { id: d.id, title: d.title, status: d.status, updatedAt: ago(d.age || 0.5), cwd: `~/dev/${d.repo}`, agent: d.agent || 'copilot', stage, chip: chipOf(t, stage), repo: d.repo, ticket: d.ticket, prs: t.prs, mergedAt: mergedAtOf(t.prs),
     origin: d.origin || 'here', review: d.review ? { ...d.review, change: d.review.changeId.slice(0, 8), atLimit: !!d.review.limitAt } : null, check: t.check };
 }
 export async function tasks() {

@@ -43,24 +43,32 @@ test('"Merge it" merges your PR the way the repo allows, and says why GitHub ref
   assert.deepEqual(calls.at(-1), ['PUT', 'https://gh.test/repos/acme/api/pulls/7/merge', { merge_method: 'merge' }]);
 });
 
-test('prFacts says what GitHub knows of PRs by number: open with its reviews, merged, closed, or none', async () => {
+test('prFacts says what GitHub knows of PRs by number or branch: open with its reviews, merged, closed, or none', async () => {
   const { createGitHub } = await import('../lib/modules/github.mjs');
   let query;
-  const pr = (o) => ({ __typename: 'PullRequest', url: 'u', state: 'OPEN', merged: false, isDraft: false, reviews: { nodes: [] }, reviewRequests: { nodes: [] }, ...o });
+  const pr = (o) => ({ __typename: 'PullRequest', number: 1, url: 'u', state: 'OPEN', merged: false, isDraft: false, reviews: { nodes: [] }, reviewRequests: { nodes: [] }, ...o });
   const http = async (url, o) => { query = o.body.query; return { data: {
     viewer: { login: 'me' },
     p0: { issueOrPullRequest: pr({ reviewRequests: { nodes: [{ requestedReviewer: { __typename: 'User', login: 'sam' } }] } }) },
-    p1: { issueOrPullRequest: pr({ state: 'MERGED', merged: true }) },
-    p2: { issueOrPullRequest: pr({ state: 'CLOSED' }) },
+    p1: { issueOrPullRequest: pr({ number: 2, state: 'MERGED', merged: true, mergedAt: '2026-12-02T09:00:00Z' }) },
+    p2: { issueOrPullRequest: pr({ number: 3, state: 'CLOSED' }) },
     p3: { issueOrPullRequest: { __typename: 'Issue' } },
     p4: null,
+    // By branch: the newest PR opened since the chat started there, not an older one of the same name.
+    p5: { pullRequests: { nodes: [pr({ number: 9, createdAt: '2026-11-01T00:00:00Z', state: 'MERGED', merged: true })] } },
+    p6: { pullRequests: { nodes: [pr({ number: 11, createdAt: '2026-12-02T08:00:00Z', state: 'MERGED', merged: true, mergedAt: '2026-12-02T10:00:00Z' }), pr({ number: 9, createdAt: '2026-11-01T00:00:00Z' })] } },
   } }; };
   const gh = createGitHub({ config: { github: { api: 'https://gh.test', token: 't' } }, http, execFileP: async () => ({ stdout: '' }), daysAgoIso: () => '' });
-  const m = await gh.prFacts([1, 2, 3, 4, 5].map((number) => ({ repo: 'acme/app', number })));
+  const since = '2026-12-02T07:00:00.000Z';
+  const list = await gh.prFacts([...[1, 2, 3, 4, 5].map((number) => ({ repo: 'acme/app', number })), { repo: 'acme/app', branch: 'feat', since }, { repo: 'acme/app', branch: 'feat', since }]);
   assert.match(query, /p0: repository\(owner: "acme", name: "app"\) \{ issueOrPullRequest\(number: 1\)/);
-  assert.equal(m.get('acme/app#1').state, 'open');
-  assert.deepEqual(m.get('acme/app#1').pendingReviewers, ['sam']);
-  assert.deepEqual([2, 3, 4, 5].map((n) => m.get(`acme/app#${n}`).state), ['merged', 'closed', 'none', 'none']);
-  // Names that could break the query aren't asked.
-  assert.equal((await gh.prFacts([{ repo: 'acme/app") { x }', number: 1 }])).size, 0);
+  assert.match(query, /p5: repository\(owner: "acme", name: "app"\) \{ pullRequests\(headRefName: "feat"/);
+  assert.equal(list[0].state, 'open');
+  assert.deepEqual(list[0].pendingReviewers, ['sam']);
+  assert.deepEqual(list.slice(1, 5).map((f) => f.state), ['merged', 'closed', 'none', 'none']);
+  assert.equal(list[1].mergedAt, '2026-12-02T09:00:00Z');
+  assert.equal(list[5].state, 'none', 'an older PR of the same branch name is not this chat\'s');
+  assert.deepEqual([list[6].state, list[6].number, list[6].mergedAt], ['merged', 11, '2026-12-02T10:00:00Z']);
+  // Names that could break the query, and main, aren't asked.
+  assert.deepEqual(await gh.prFacts([{ repo: 'acme/app") { x }', number: 1 }, { repo: 'acme/app', branch: 'main' }]), [null, null]);
 });
