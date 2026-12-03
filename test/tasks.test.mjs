@@ -2,7 +2,7 @@
 // its PRs; the chip; the round timeline from the agent log; and PRs matched to the open list.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, stageOf, chipOf, timelineOf, prsOf } from '../lib/tasks.mjs';
+import { STAGES, stageOf, chipOf, timelineOf, prsOf, factKey, mergedAtOf } from '../lib/tasks.mjs';
 
 const rec = (o) => ({ round: 1, limit: 3, changeId: 'abc', status: 'done', ...o });
 
@@ -75,6 +75,20 @@ test('a PR missing from your open PRs is only merged when GitHub says so', () =>
   assert.deepEqual(chipOf(t), { text: 'CI running', tone: 'wait' });
   assert.equal(stageOf({ status: 'closed', prs }), 'ci');
   assert.equal(stageOf({ status: 'closed', prs: prsOf([{ repo: 'acme/app', number: 6 }], [], { facts }) }), 'merged');
+});
+
+test('a PR found by its branch counts once merged: the task is Merged, not Working', () => {
+  const ref = { repo: 'acme/app', branch: 'feat', since: '2026-12-01T10:00:00.000Z' };
+  assert.equal(factKey(ref), 'acme/app@feat@2026-12-01T10:00:00.000Z');
+  // While open it's in your open PRs; once merged it isn't, and GitHub's answer says what it is.
+  assert.deepEqual(prsOf([ref], []), []);
+  const facts = new Map([[factKey(ref), { state: 'merged', number: 12, url: 'u', mergedAt: '2026-12-02T09:00:00Z' }]]);
+  const prs = prsOf([ref, { repo: 'acme/app', number: 12 }], [], { facts });
+  assert.deepEqual(prs, [{ repo: 'acme/app', number: 12, url: 'u', state: 'merged', mergedAt: '2026-12-02T09:00:00Z' }]);
+  assert.equal(stageOf({ status: 'waiting', review: { verdict: 'ready' }, prs }), 'merged');
+  assert.equal(mergedAtOf(prs), '2026-12-02T09:00:00Z');
+  // A branch with no PR yet stays out.
+  assert.deepEqual(prsOf([ref], [], { facts: new Map([[factKey(ref), { state: 'none' }]]) }), []);
 });
 
 test('the demo tasks show the board at every Clearsky and GitHub stage but plain work', async () => {
