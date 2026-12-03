@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as netListen, connect as netDial } from 'node:net';
 import { vmSupport, mavenSettings, javaEnv, cloudConfig, vmArgs, pullFailure, VM_DOMAINS, VM_NO_PROXY, dockerClient, FIREWALL, VmImage, ChatVm, reapOrphans, cpuSample, cpuBusy, vmsLoad, vmSize, VM_DEFAULT, loginForwarder, loginHead, folderSync, applyDeletions, mavenCacheSync, vmExitText, hostContainers, registryLoginHint, listeningPorts, forwardTarget, speaksTls, validHostname, loopbackName, pullRefs, refusedRefs, imageNamed, imageRefs, registryLogins } from '../lib/vm.mjs';
+import * as vmMod from '../lib/vm.mjs';
 import { registryWrite, githubFilter } from '../lib/github-gate.mjs';
 import { srtSettings } from '../lib/sandbox.mjs';
 import { needs, serveBroker } from '../lib/broker.mjs';
@@ -526,4 +527,30 @@ test('host names for an opened VM port, and the browser window that maps one to 
   assert.deepEqual(calls[0][1], ['--user-data-dir=/h/vm-browser/app.example.test', '--host-resolver-rules=MAP App.Example.test 127.0.0.1', '--test-type', '--no-first-run', '--no-default-browser-check', '--new-window', 'https://app.example.test:9090/']);
   assert.equal(args, calls[0][1]);
   assert.equal(openAs('http://x.test:1/', 'x.test', { browser: null, dir: '/h', spawn: () => { throw new Error('no'); } }), false);
+});
+
+test('which host a request through the VM\'s proxy is for, and which VM asked for it lately', () => {
+  const { requestTarget } = vmMod;
+  assert.deepEqual(requestTarget('CONNECT SSO.example.test:443 HTTP/1.1\r\nHost: x'), { host: 'sso.example.test', port: 443 });
+  assert.deepEqual(requestTarget('CONNECT [::1]:8443 HTTP/1.1'), { host: '::1', port: 8443 });
+  assert.deepEqual(requestTarget('GET http://deb.example.test/dists/x HTTP/1.1'), { host: 'deb.example.test', port: 80 });
+  assert.deepEqual(requestTarget('POST http://api.example.test:8080/v1 HTTP/1.1'), { host: 'api.example.test', port: 8080 });
+  assert.equal(requestTarget('GET /v2/ HTTP/1.1'), null);
+  const vm = new ChatVm({ id: 'ask', cwd: '/w', image: new VmImage({ dir: mkdtempSync(join(tmpdir(), 'vm-ask-')) }), proxy: { port: 1, url: 'http://' } });
+  assert.equal(vm.askedFor('sso.example.test', 443), false);
+  vm.asked.set('sso.example.test:443', Date.now());
+  assert.equal(vm.askedFor('SSO.example.test', 443), true);
+  assert.equal(vm.askedFor('sso.example.test', 80), false);
+  vm.asked.set('old.example.test:443', Date.now() - 120_000);
+  assert.equal(vm.askedFor('old.example.test', 443), false);
+});
+
+test('the forwarder tells which host each request through it is for', async () => {
+  const seen = [];
+  const upstream = netListen((c) => c.once('data', () => c.end('HTTP/1.1 200 OK\r\n\r\n'))).listen(0, '127.0.0.1');
+  await new Promise((r) => upstream.once('listening', r));
+  const fwd = await loginForwarder({ port: upstream.address().port, url: 'http://' }, { onRequest: (h, p) => seen.push(`${h}:${p}`) });
+  await new Promise((done) => { const c = netDial(fwd.address().port, '127.0.0.1', () => c.write('CONNECT sso.example.test:443 HTTP/1.1\r\n\r\n')); c.on('data', () => { c.destroy(); done(); }); });
+  assert.deepEqual(seen, ['sso.example.test:443']);
+  fwd.close(); upstream.close();
 });
