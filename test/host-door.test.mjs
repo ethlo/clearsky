@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HostDoor, tlsProblem, problemLine, hostRule, ruleMatches, stepLines, describeRequest, commandNotes, redact } from '../lib/host-door.mjs';
+import { HostDoor, vmChats, tlsProblem, problemLine, hostRule, ruleMatches, stepLines, describeRequest, commandNotes, redact } from '../lib/host-door.mjs';
 import { EventEmitter } from 'node:events';
 
 const chat = (id, mode = 'sandboxed') => ({ id, mode });
@@ -275,7 +275,7 @@ test('the sending card shows the request: address, size, headers (logins hidden)
   assert.match(card, /user-agent: demo\/1\.0/);
   assert.doesNotMatch(card, /abc|fake_value/);
   assert.match(card, /Body:\n\{"model":"demo".*\}$/);
-  assert.equal(asked[1].card.note, 'You allowed reading api.example.org; this sends data there.');
+  assert.equal(asked[1].card.note, 'You allowed reading api.example.org; this sends data there. A sign-in or a form sends many: "Allow sending in this chat" lets the rest through.');
 });
 
 test('describeRequest: long text bodies are cut, binary ones not shown, no body said so', async () => {
@@ -355,4 +355,50 @@ test('tlsProblem: a certificate signed by an unknown authority is named by its c
   assert.equal(await tlsProblem('a.example', 443, { connect: fake }), 'UNABLE_TO_VERIFY_LEAF_SIGNATURE');
   const good = (o, cb) => { const s = new EventEmitter(); s.destroy = () => {}; setImmediate(cb); return s; };
   assert.equal(await tlsProblem('a.example', 443, { connect: good }), null);
+});
+
+const post = (url) => new Request(url, { method: 'POST', body: 'grant_type=password', headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+
+test('a sign-in sends many: "Allow sending in this chat" lets the rest through, and shows them', async () => {
+  const seen = [];
+  const { d, asked } = door({ answers: ['always', 'chat'], seen: (cs, line, how) => seen.push(`${line} (${how})`) });
+  await d.decide({ host: 'sso.example', port: 443 });
+  assert.deepEqual(await d.check(post('https://sso.example/token')), { action: 'allow' });
+  assert.deepEqual(asked[1].card.options.map((o) => o.id), ['allow', 'chat', 'always', 'deny']);
+  assert.equal(await d.check(post('https://sso.example/token')), null, 'no second card');
+  assert.equal(await d.check(post('https://sso.example/userinfo')), null);
+  assert.equal(asked.length, 2);
+  assert.deepEqual(seen, ['POST sso.example/token (sent)', 'POST sso.example/userinfo (sent)'], 'the card\'s own request shows as the card');
+  d.turnEnded('a');
+  assert.equal(await d.check(post('https://sso.example/token')), null, 'kept for the chat, not only the turn');
+  assert.equal(asked.length, 2);
+});
+
+test('"Always allow sending" saves the host; such a host is read without a card too', async () => {
+  const sendHosts = [];
+  const { d, asked } = door({ answers: ['allow', 'always'], sendAlways: () => sendHosts, addSendAlways: (r) => sendHosts.push(r) });
+  await d.decide({ host: 'sso.example', port: 443 });
+  assert.deepEqual(await d.check(post('https://sso.example/token')), { action: 'allow' });
+  assert.deepEqual(sendHosts, ['sso.example']);
+  d.turnEnded('a');
+  assert.equal(await d.decide({ host: 'sso.example', port: 443 }), true);
+  assert.equal(await d.check(post('https://sso.example/token')), null);
+  assert.equal(asked.length, 2);
+});
+
+test('a send from a chat\'s VM asks that chat alone, also when it isn\'t working', async () => {
+  const vmChat = { id: 'vm', mode: 'sandboxed', vm: { askedFor: (h, p, ms) => h === 'sso.example' && p === 443 && ms >= 6e5 } };
+  const other = chat('busy');
+  assert.deepEqual(vmChats([other, vmChat], 'sso.example', 443), [vmChat]);
+  assert.deepEqual(vmChats([other, vmChat], 'elsewhere.example', 443), []);
+  const asked = [];
+  const d = new HostDoor({
+    chats: ({ host, port } = {}) => { const vm = vmChats([other, vmChat], host, port); return vm.length ? vm : [other]; },
+    ask: async (card, cs) => { asked.push([card.title, cs.map((c) => c.id)]); return asked.length === 1 ? 'chat' : 'deny'; },
+    always: () => [], probe: async () => null,
+  });
+  await d.decide({ host: 'sso.example', port: 443 });
+  const out = await d.check(post('https://sso.example/token'));
+  assert.equal(out.action, 'deny');
+  assert.deepEqual(asked, [['Reach a host outside the sandbox', ['vm']], ['Send data to a host outside the sandbox', ['vm']]]);
 });
