@@ -270,3 +270,18 @@ test('a big push\'s probe (only a flush packet) goes through quietly; the push a
   assert.deepEqual([asked, told], [[], []]);
   assert.equal(await risky(new Request('https://github.com/acme/api.git/git-receive-pack', { method: 'POST', body: 'junk' }), 'git push to acme/api'), 'a push Clearsky couldn\'t read');
 });
+
+test('Copilot\'s own per-repo calls go through and are told; other writes beside them still ask', async () => {
+  const asked = [], told = [];
+  const f = githubFilter(async (what) => { asked.push(what); return false; },
+    { told: (what, info) => told.push([what, info.repo]), scope: async () => 'another repo' });
+  assert.deepEqual(await f(req('POST', 'https://api.github.com/repos/acme/api/copilot_internal/embeddings_index', {})), { action: 'allow' });
+  assert.deepEqual(told, [['POST acme/api/copilot_internal/embeddings_index', 'acme/api']]);
+  assert.equal(asked.length, 0);
+  // Only that path: a look-alike elsewhere, or another host, still asks.
+  for (const url of ['https://api.github.com/repos/acme/api/issues/copilot_internal/x', 'https://api.github.com/repos/acme/api/copilot_internal',
+    'https://uploads.github.com/repos/acme/api/copilot_internal/x']) {
+    assert.equal((await f(req('POST', url, {}))).action, 'deny', url);
+  }
+  assert.equal(asked.length, 3);
+});
