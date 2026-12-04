@@ -98,7 +98,9 @@ $('#side-cp').addEventListener('click', (e) => {
     return;
   }
   openChat(true, true);
-  if (t.dataset.tab !== chat.session || !chat.turns) openSession(t.dataset.tab, t.dataset.cwd);
+  // The chat on screen asking for your OK while it isn't working (a card that came after its turn): open it again to show the card.
+  const asks = !chat.stop && t.querySelector('.live.s-needs-you');
+  if (t.dataset.tab !== chat.session || !chat.turns || asks) openSession(t.dataset.tab, t.dataset.cwd);
 });
 $('#cp-hist-side').onclick = () => openHistory();
 $('#cp-new-side').onclick = () => { newChat(); openChat(true, true); $('#chat-text').focus(); };
@@ -418,6 +420,8 @@ async function attachFiles(list) {
   for (const file of [...list].slice(0, Math.max(0, 10 - chat.files.filter((x) => !x.pointed).length))) {
     const f = { name: file.name, size: file.size, path: null, thumb: IMAGE_TYPES.includes(file.type) ? URL.createObjectURL(file) : null };
     if (file.size > 25 * 1024 * 1024) { $('#chat-sub').textContent = `${file.name} is over 25 MB`; continue; }
+    let uploaded;
+    f.ready = new Promise((r) => { uploaded = r; });
     chat.files.push(f); drawRefs();
     try {
       const r = await fetchWithToken(`/api/copilot/attach?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' } });
@@ -425,6 +429,7 @@ async function attachFiles(list) {
       if (!r.ok) throw new Error(d.error || r.statusText);
       f.path = d.path;
     } catch (e) { chat.files = chat.files.filter((x) => x !== f); $('#chat-sub').textContent = `Couldn't attach ${file.name}: ${e.message}`; }
+    uploaded();
     drawRefs();
   }
 }
@@ -959,9 +964,22 @@ function detach() {
   chat.view = (chat.view || 0) + 1;
   chat.stop?.();
   chat.stop = chat.halt = null;
+  sendWhenFree(chat.queued);
   chat.queued = [];
   sendLabel();
   setStale(null);
+}
+
+// Messages still waiting for the turn when you leave the chat: they said "Sends when … is done",
+// so they go to the server, which holds each until the chat is free and then sends it (the
+// chat's turns run one at a time there). Before, leaving the chat dropped them without a word.
+function sendWhenFree(queued) {
+  for (const q of queued) {
+    const { attachments, files } = fileParts(q.files || []);
+    fetchWithToken('/api/copilot', { method: 'POST', body: JSON.stringify({ ...messageBody(q.text, { attachments, files }), resume: true }) })
+      .then(async (res) => { if (res.body) for (const r = res.body.getReader(); !(await r.read()).done;); })
+      .catch(() => {});
+  }
 }
 
 // A chat drawn from the copy the page kept, while the server checks it for newer messages: the
@@ -1165,6 +1183,27 @@ function keepHistory(h) {
   while (histCache.size > HIST_KEEP) histCache.delete(histCache.keys().next().value);
   drawTabs();
 }
+// One of your messages from the chat's history. The pictures you attached show as pictures again
+// (the message names them on its "Files I attached:" line), not only as a path.
+const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
+function myMessage(text) {
+  const m = String(text).match(/\n*Files I attached: ([^\n]+)\s*$/);
+  const pics = m ? m[1].split(', ').map((x) => x.trim()).filter((x) => x.startsWith('/') && PICTURE.test(x)) : [];
+  if (!pics.length) return esc(text);
+  const imgs = pics.map((p) => `<img src="${esc(fileSrc(p))}" alt="${esc(p.split('/').pop())}" title="${esc(p.split('/').pop())}">`).join('');
+  return `<span class="imgs-sent">${imgs}</span>${esc(text)}`;
+}
+// Questions a chat that isn't working still has open (a host card for its VM's app, asked after
+// its turn ended): no turn brings them, so they're drawn from what the server says when the chat
+// opens. Answering works as for any card.
+function showOpenCards(cards = []) {
+  $('#chat-log').querySelector('.msg.open-cards')?.remove();
+  if (!cards.length) return;
+  const segs = cards.map((c) => ({ ...c }));
+  const el = addMsg('cp', renderAnswer(segs, false));
+  el.segs = segs;
+  el.classList.add('open-cards');
+}
 // Draw a chat's conversation (what openSession fetched, or what it had already).
 function showSession(h) {
   chat.session = h.id; chat.cwd = h.cwd; chat.home = h.home; chat.turns = h.messages.filter((m) => m.role === 'me').length || 1;
@@ -1180,7 +1219,7 @@ function showSession(h) {
     const el = document.createElement('div');
     if (m.role === 'me') {
       if (isAuto(m.text)) { log.append(frag); autoMsg(m.text); continue; } // in order: autoMsg adds to the log itself
-      el.className = 'msg me'; el.innerHTML = esc(m.text);
+      el.className = 'msg me'; el.innerHTML = myMessage(m.text);
     } else { el.className = 'msg cp'; el.innerHTML = renderAnswer(m.segs); el.segs = m.segs; }
     frag.append(el);
   }
@@ -1235,6 +1274,7 @@ async function openSession(id, cwd) {
     }
     else if (h.same) chat.title = fresh.title || chat.title;
     if (fresh.busy && !chat.stop) attachLive(fresh.id);
+    else if (!fresh.busy && !chat.stop) showOpenCards(h.cards);
   } catch (e) {
     if (chat.view !== view) return;
     if (fits) { setStale({ at: had.seenAt, failed: true }); return; } // still showing what it had
@@ -1396,20 +1436,31 @@ function openRefPick() {
   input.focus();
 }
 
+// The files of a message: uploaded ones go as attachments, the ones you pointed at with @ by path.
+const fileParts = (list) => ({ attachments: list.filter((f) => !f.pointed).map((f) => f.path), files: list.filter((f) => f.pointed).map((f) => f.path) });
+// What a message to the chat on screen sends to the server.
+function messageBody(text, { newTask, attachments = [], files = [], refs = [] } = {}) {
+  return { message: newTask ? text : skillPrompt(text), newTask, attachments, files, session: chat.session, resume: chat.turns > 0, cwd: chat.cwd, refs,
+    model: cpPrefs.model, effort: cpPrefs.effort, permission: $('#cp-perm').value, agent: chat.agent ? undefined : $('#cp-agent').value || undefined };
+}
+
 async function send(text, extra = {}) {
   if (!text.trim() || chat.stop) return;
   // A chat started with New task on the board is a task from its first message.
   const asKind = !chat.turns ? chat.nextKind : null;
   chat.nextKind = null;
-  if (chat.files.some((f) => !f.path)) { $('#chat-sub').textContent = 'Still uploading your files…'; return; }
+  // A message that waited (queued) brings the files it was sent with; otherwise the ones in the box.
+  const picked = extra.files || chat.files;
+  // Still uploading (the submit waits for that; this is the last guard): the text goes back in the
+  // box rather than being lost.
+  if (picked.some((f) => !f.path)) { const box = $('#chat-text'); if (!box.value.trim()) box.value = text; $('#chat-sub').textContent = 'Still uploading your files: send again in a moment.'; return; }
   const refs = chat.refs.map(({ kind, key, repo, number }) => ({ kind, key, repo, number }));
-  const attachments = chat.files.filter((f) => !f.pointed).map((f) => f.path);
-  const files = chat.files.filter((f) => f.pointed).map((f) => f.path);
-  const sentFiles = chat.files.filter((f) => !f.thumb).map((f) => f.name);
-  const sentImages = chat.files.filter((f) => f.thumb).map((f) => `<img src="${esc(f.thumb)}" alt="${esc(f.name)}" title="${esc(f.name)}">`).join('');
+  const { attachments, files } = fileParts(picked);
+  const sentFiles = picked.filter((f) => !f.thumb).map((f) => f.name);
+  const sentImages = picked.filter((f) => f.thumb).map((f) => `<img src="${esc(f.thumb)}" alt="${esc(f.name)}" title="${esc(f.name)}">`).join('');
   addMsg('me', `${refs.length ? `<span class="refs-sent">${icon('clip', 13)} ${chat.refs.map((r) => esc(refLabel(r))).join(', ')}</span>` : ''}${sentFiles.length ? `<span class="refs-sent">${icon('clip', 13)} ${sentFiles.map(esc).join(', ')}</span>` : ''}${sentImages ? `<span class="imgs-sent">${sentImages}</span>` : ''}${esc(text)}`);
   chat.refs = [];
-  chat.files = [];
+  if (!extra.files) chat.files = [];
   chat.items = [...new Set([...chat.items, ...refs.map(refKeyOf)])];
   if (!chat.turns && !chat.title) chat.title = text.trim().split('\n')[0].slice(0, 120);
   drawRefs();
@@ -1450,7 +1501,7 @@ async function send(text, extra = {}) {
   drawCtx();
   try {
     const res = await fetchWithToken('/api/copilot', { method: 'POST', signal: ctrl.signal,
-      body: JSON.stringify({ message: extra.newTask ? text : skillPrompt(text), newTask: extra.newTask, attachments, files, session: chat.session, resume: chat.turns > 0, cwd: chat.cwd, refs, model: cpPrefs.model, effort: cpPrefs.effort, permission: $('#cp-perm').value, agent: chat.agent ? undefined : $('#cp-agent').value || undefined }) });
+      body: JSON.stringify(messageBody(text, { newTask: extra.newTask, attachments, files, refs })) });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
     const reader = res.body.getReader(), dec = new TextDecoder();
     let buf = '';
@@ -1620,23 +1671,42 @@ document.addEventListener('mousedown', (e) => { if (!e.target.closest('.ref-pick
 for (const id of ['#cp-model', '#cp-effort', '#cp-perm']) $(id).addEventListener('change', saveCp);
 // A new chat's agent: kept for the next new chat too, and its models and efforts shown.
 $('#cp-agent').addEventListener('change', () => { $('#cp-agent').dataset.pick = $('#cp-agent').value; drawAgent(); });
-$('#chat-form').onsubmit = (e) => {
+$('#chat-form').onsubmit = async (e) => {
   e.preventDefault();
   autoFixLast($('#chat-text'));
   const t = $('#chat-text').value;
   // While Copilot works, a message waits for the turn to end; an empty box means Stop.
   if (chat.stop && !t.trim()) return chat.halt ? chat.halt() : chat.stop();
-  $('#chat-text').value = '';
-  if (chat.stop) {
-    const el = addMsg('me', `${esc(t)}<span class="queued">Sends when ${agentNow()} is done · <button type="button" class="linkish" data-now>Send now</button> · <button type="button" class="linkish" data-unqueue title="Take it back; its text goes back in the box">Cancel</button></span>`);
-    el.classList.add('is-queued');
-    const q = { text: t, el };
-    chat.queued.push(q);
-    if (e.submitter?.dataset.now != null || forceNext) sendNow(q);
-  } else send(t);
+  if (!t.trim()) return;
+  const now = e.submitter?.dataset.now != null || forceNext;
   forceNext = false;
+  // A file still uploading (a screenshot pasted just before Enter): wait for it, with the text
+  // kept in the box until then. Clearing the box first and then refusing to send lost the message.
+  const uploading = chat.files.filter((f) => !f.path).map((f) => f.ready);
+  if (uploading.length) {
+    $('#chat-sub').textContent = 'Sending once your files are uploaded…';
+    const view = chat.view;
+    await Promise.all(uploading);
+    chatSub();
+    if (chat.view !== view || $('#chat-text').value !== t) return; // you moved on: it stays in the box
+  }
+  $('#chat-text').value = '';
+  if (chat.stop) queueMessage(t, now);
+  else send(t);
   sendLabel();
 };
+// A message typed while the agent works waits for its turn to end, with the files it was sent with.
+function queueMessage(t, now = false) {
+  const files = chat.files;
+  chat.files = [];
+  drawRefs();
+  const shown = files.length ? `<span class="refs-sent">${icon('clip', 13)} ${files.map((f) => esc(f.name)).join(', ')}</span>` : '';
+  const el = addMsg('me', `${shown}${esc(t)}<span class="queued">Sends when ${agentNow()} is done · <button type="button" class="linkish" data-now>Send now</button> · <button type="button" class="linkish" data-unqueue title="Take it back; its text goes back in the box">Cancel</button></span>`);
+  el.classList.add('is-queued');
+  const q = { text: t, files, el };
+  chat.queued.push(q);
+  if (now) sendNow(q);
+}
 // Send now (Ctrl+Enter, or the button on a waiting message): stop what Copilot is doing and send
 // this next. If Copilot doesn't stop within a few seconds (a step that hangs), its process is
 // restarted on the same conversation, as with Restart, and the message goes to that.
@@ -1664,6 +1734,7 @@ $('#chat-log').addEventListener('click', (e) => {
 function unqueue(q) {
   chat.queued = chat.queued.filter((x) => x !== q);
   q.el.remove();
+  if (q.files?.length) { chat.files = [...q.files, ...chat.files]; drawRefs(); }
   const box = $('#chat-text');
   box.value = box.value.trim() ? `${box.value}\n${q.text}` : q.text;
   box.focus();
@@ -1706,7 +1777,7 @@ function sendQueued() {
   const next = chat.queued.shift();
   if (!next) return false;
   next.el.remove();
-  send(next.text);
+  send(next.text, { files: next.files });
   return true;
 }
 // "/" at the start of the message opens a menu of skills and a few panel commands.

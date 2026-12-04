@@ -28,7 +28,7 @@ test('a live copy is current until the log changes with no turn here', () => {
   assert.equal(conversationCurrent(c), true, 'during a turn its own updates are the news');
 });
 
-test('the stamp moves with every update, and a turn under way is left to the live feed', () => {
+test('the stamp moves with every update, and what the agent does in a turn under way is left to the live feed', () => {
   const c = { id: 'live-chat-2', busy: false };
   keepConversation(c, []);
   const s0 = conversationStamp(c);
@@ -36,7 +36,7 @@ test('the stamp moves with every update, and a turn under way is left to the liv
   c.collect({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'on it' } }); c.historyN++;
   assert.notEqual(conversationStamp(c), s0);
   c.busy = true;
-  assert.deepEqual(conversationNow(c), []);
+  assert.deepEqual(conversationNow(c).map((m) => m.role), ['me'], 'the turn\'s own message shows; the live feed brings the rest');
   c.busy = false;
   assert.deepEqual(conversationNow(c).map((m) => m.role), ['me', 'cp']);
 });
