@@ -633,15 +633,43 @@ const jiraBaseGuess = () => standupData?.jiraBase || (state.jira?.assigned?.[0]?
 // relative links and pictures are the document's folder's. Set only while one is drawn.
 let mdDoc = null;
 function md(text) {
-  // Fenced blocks: an opening ```lang line, then everything up to a closing ``` line. One still
-  // open (Copilot is mid-answer) shows as code so far.
-  const re = /^```([\w-]*)[ \t]*\n([\s\S]*?)^```[ \t]*$/gm;
   const block = (lang, body) => (mdDoc ? docCode(lang, body) : lang === 'choices' ? choicesCard(body) : lang === 'remember' ? rememberCard(body) : lang === 'new-task' ? newTaskCard(body) : `<div class="cblock"><button type="button" class="b-copy" data-copy-block title="Copy" aria-label="Copy">${icon('copy', 13)}</button><pre><code>${esc(body.replace(/\n$/, ''))}</code></pre></div>`);
-  let out = '', last = 0, m;
-  while ((m = re.exec(text))) { out += mdText(text.slice(last, m.index), last > 0); out += block(m[1], m[2]); last = re.lastIndex; }
-  const rest = text.slice(last), open = rest.match(/^```([\w-]*)[ \t]*\n/m);
-  if (!open) return out + mdText(rest, last > 0);
-  return out + mdText(rest.slice(0, open.index), last > 0) + (!mdDoc && ['choices', 'remember', 'new-task'].includes(open[1]) ? '' : block(open[1], rest.slice(open.index + open[0].length)));
+  let out = '', afterBlock = false;
+  for (const seg of mdFences(String(text ?? '').replace(/\r\n?/g, '\n'))) {
+    if (seg.text != null) { out += mdText(seg.text, afterBlock); afterBlock = false; continue; }
+    afterBlock = true;
+    // One still open (the agent is mid-answer) shows as code so far; a card waits until it's whole.
+    if (seg.open && (!seg.body.trim() || (!mdDoc && ['choices', 'remember', 'new-task'].includes(seg.lang)))) continue;
+    out += block(seg.lang, seg.body);
+  }
+  return out;
+}
+// Fenced code blocks, the way GitHub reads them: a line of three or more ` or ~ (indented too, as
+// answers do inside lists) with an optional language, up to a line of at least as many of the same
+// character. A backtick fence's language can't hold a backtick, so ```inline``` stays inline code.
+// The body loses the opening line's indent. Returns text and code segments in order.
+function mdFences(text) {
+  const lines = text.split('\n'), segs = [];
+  let plain = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^([ \t]*)(`{3,}|~{3,})(.*)$/);
+    if (!m || (m[2][0] === '`' && m[3].includes('`'))) { plain.push(lines[i]); continue; }
+    const [, indent, fence, info] = m;
+    const close = new RegExp(`^[ \\t]*${fence[0] === '`' ? '`' : '~'}{${fence.length},}[ \\t]*$`);
+    const body = [];
+    let j = i + 1;
+    for (; j < lines.length && !close.test(lines[j]); j++) body.push(lines[j]);
+    if (j >= lines.length && body.at(-1) === '') body.pop(); // the newline an open answer ends on
+    if (plain.length) segs.push({ text: plain.join('\n') });
+    plain = [];
+    // "{.python}", "js title=x", "python3 copy" all name the language by their first word.
+    const lang = (info.trim().match(/^[{.]*([\w+#-]*)/) || [])[1] || '';
+    const strip = new RegExp(`^[ \\t]{0,${indent.replace(/\t/g, '    ').length}}`);
+    segs.push({ lang, body: body.map((l) => l.replace(strip, '')).join('\n') + (body.length ? '\n' : ''), open: j >= lines.length });
+    i = j;
+  }
+  if (plain.length) segs.push({ text: plain.join('\n') });
+  return segs;
 }
 const docCode = (lang, body) => `<div class="cblock"><button type="button" class="b-copy" data-copy-block title="Copy" aria-label="Copy">${icon('copy', 13)}</button><pre><code>${lang && !/^(te?xt|plain|console|output)$/i.test(lang) ? highlight(body.replace(/\n$/, ''), `x.${lang}`) : esc(body.replace(/\n$/, ''))}</code></pre></div>`;
 // A whole Markdown document, for the viewer: dir is its folder, for its relative links.
@@ -693,7 +721,9 @@ function mdInline(text) {
   const keep = [];
   const hold = (html) => `\u0001${keep.push(html) - 1}\u0001`;
   // `docs/plan.md` opens in the Markdown viewer.
-  let t = text.replace(/`([^`\n]+)`/g, (m, c) => hold(/^[\w~./-]+\.(md|markdown)$/i.test(c) ? mdLink(`<code>${esc(c)}</code>`, c) : `<code>${esc(c)}</code>`));
+  // A run of backticks closes on the same run, so ``a `b` c`` and ```x``` are code too; one space
+  // just inside both ends is padding.
+  let t = text.replace(/(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (m, ticks, raw) => { const c = /^ .*[^ ].* $/.test(raw) ? raw.slice(1, -1) : raw; return hold(/^[\w~./-]+\.(md|markdown)$/i.test(c) ? mdLink(`<code>${esc(c)}</code>`, c) : `<code>${esc(c)}</code>`); });
   // Pictures: a document's own (its folder's) are shown; ones on the web, which the page may not
   // load, are a link.
   t = t.replace(/!\[([^\]\n]*)\]\(<?([^\s)>]+)>?(?:\s+"[^"]*")?\)/g, (m, alt, src) => hold(/^https?:\/\//.test(src) ? `<a href="${esc(src)}" target="_blank" rel="noopener">${esc(alt || src)}</a>`
