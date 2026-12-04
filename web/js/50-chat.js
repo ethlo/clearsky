@@ -1372,6 +1372,7 @@ function drawRefs() {
     el.innerHTML = `<span title="${esc(r.title || '')}">${esc(refLabel(r))}${r.title ? ` ${esc(r.title)}` : ''}</span><button type="button" data-unref="${i}" aria-label="Remove">✕</button>`;
     $('#cp-refs').append(el);
   }
+  sendLabel(); // a picture in the box makes the button Send (or Queue), not Stop
 }
 function addRef(r) {
   if (!r || chat.refs.some((x) => refLabel(x) === refLabel(r) && x.repo === r.repo) || chat.refs.length >= 8) return;
@@ -1452,12 +1453,14 @@ function messageBody(text, { newTask, attachments = [], files = [], refs = [] } 
 }
 
 async function send(text, extra = {}) {
-  if (!text.trim() || chat.stop) return;
+  // A message that waited (queued) brings the files it was sent with; otherwise the ones in the box.
+  const picked = extra.files || chat.files;
+  // A picture or file on its own is a message too: nothing has to be typed with it.
+  if ((!text.trim() && !picked.length) || chat.stop) return;
   // A chat started with New task on the board is a task from its first message.
   const asKind = !chat.turns ? chat.nextKind : null;
   chat.nextKind = null;
-  // A message that waited (queued) brings the files it was sent with; otherwise the ones in the box.
-  const picked = extra.files || chat.files;
+  const firstLine = (text.trim().split('\n')[0] || picked.map((f) => f.name).join(', ')).slice(0, 120);
   // Still uploading (the submit waits for that; this is the last guard): the text goes back in the
   // box rather than being lost.
   if (picked.some((f) => !f.path)) { const box = $('#chat-text'); if (!box.value.trim()) box.value = text; $('#chat-sub').textContent = 'Still uploading your files: send again in a moment.'; return; }
@@ -1469,7 +1472,7 @@ async function send(text, extra = {}) {
   chat.refs = [];
   if (!extra.files) chat.files = [];
   chat.items = [...new Set([...chat.items, ...refs.map(refKeyOf)])];
-  if (!chat.turns && !chat.title) chat.title = text.trim().split('\n')[0].slice(0, 120);
+  if (!chat.turns && !chat.title) chat.title = firstLine;
   drawRefs();
   const out = addMsg('cp', '<span class="typing">Thinking</span>');
   const segs = [];
@@ -1497,7 +1500,7 @@ async function send(text, extra = {}) {
   let ended = false;
   const ctrl = new AbortController();
   // This turn's chat; a new one gets Copilot's own id once it starts.
-  const mine = { id: chat.session, title: chat.turns ? null : text.trim().split('\n')[0].slice(0, 120), mode: pickerMode() };
+  const mine = { id: chat.session, title: chat.turns ? null : firstLine, mode: pickerMode() };
   rememberMode(chat.session, mine.mode);
   const view = chat.view;
   const here = () => chat.session === mine.id && chat.view === view;
@@ -1691,8 +1694,10 @@ $('#chat-form').onsubmit = async (e) => {
   autoFixLast($('#chat-text'));
   const t = $('#chat-text').value;
   // While Copilot works, a message waits for the turn to end; an empty box means Stop.
-  if (chat.stop && !t.trim()) return chat.halt ? chat.halt() : chat.stop();
-  if (!t.trim()) return;
+  // A pasted picture with nothing typed is a message to send, not Stop.
+  const has = t.trim() || chat.files.length;
+  if (chat.stop && !has) return chat.halt ? chat.halt() : chat.stop();
+  if (!has) return;
   const now = e.submitter?.dataset.now != null || forceNext;
   forceNext = false;
   // A file still uploading (a screenshot pasted just before Enter): wait for it, with the text
@@ -1771,7 +1776,7 @@ const SEND_ICONS = {
   stop: '<rect x="1" y="1" width="14" height="14" rx="2"/>',
 };
 function sendLabel() {
-  const st = !chat.stop ? 'send' : $('#chat-text').value.trim() ? 'queue' : 'stop', b = $('#chat-send');
+  const st = !chat.stop ? 'send' : $('#chat-text').value.trim() || chat.files.length ? 'queue' : 'stop', b = $('#chat-send');
   if (b.dataset.state === st) return;
   b.dataset.state = st;
   b.innerHTML = `<svg viewBox="0 0 16 16">${SEND_ICONS[st]}</svg>`;
