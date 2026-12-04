@@ -103,7 +103,7 @@ To start one for your company, `clearsky team init ~/dev/clearsky-team` (or Sett
 
 ```sh
 clearsky serve        # dashboard at http://127.0.0.1:7777, refreshes every 5 minutes
-clearsky restart      # restart once no chat is working (--now: right away)
+clearsky restart      # restart right away (chats carry on afterwards)
 clearsky              # Markdown summary in the terminal
 clearsky --json       # everything as JSON, for scripts and agents
 clearsky standup      # stand-up summary (add --json for the data)
@@ -178,7 +178,7 @@ PRs and tickets link to each other: a PR shows the Jira tickets in its title or 
 
 ## Running it
 
-Settings → System has **Restart** and **Restart now**, and a **Restart needed** bar (in Settings and above Settings in the menu) says when a restart would load something: newer code on disk after a `git pull`, a plugin added, removed or updated, or a setting read only at start. `clearsky restart` asks the running server to restart once no chat is working or waiting for your OK, so updating never cuts a turn off; idle chats carry on afterwards. To start Clearsky at login and keep it running, `contrib/clearsky.service` is a systemd user service (instructions inside); it sets `CLEARSKY_SUPERVISED=1`, so a restart hands over to systemd. Starts, restarts (with how they were asked for and how many chats were busy), stops and unexpected errors are logged to `~/.cache/clearsky/clearsky.log` (`CLEARSKY_LOG` for another file).
+Settings → System has **Restart**, and a small **Restart to update** line (at the top of Settings and of the menu) says when a restart would load something: newer code on disk after a `git pull`, a plugin added, removed or updated, or a setting read only at start. Restart (and `clearsky restart`) restarts at once. Chats are kept, so every chat carries on afterwards: a turn that was running stops there, and your next message in that chat continues it. To start Clearsky at login and keep it running, `contrib/clearsky.service` is a systemd user service (instructions inside); it sets `CLEARSKY_SUPERVISED=1`, so a restart hands over to systemd. Starts, restarts (with how many chats were busy), stops and unexpected errors are logged to `~/.cache/clearsky/clearsky.log` (`CLEARSKY_LOG` for another file).
 
 ### In Docker
 
