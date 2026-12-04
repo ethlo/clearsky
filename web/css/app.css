@@ -100,8 +100,6 @@ svg.i { display: inline-block; vertical-align: -0.15em; flex: none; }
 .side-foot .row1 { display: flex; align-items: center; gap: 6px; }
 .status { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 7px; white-space: nowrap; flex: 1; min-width: 0; }
 .status .txt { overflow: hidden; text-overflow: ellipsis; }
-.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex: none; }
-.dot.busy { background: var(--accent); animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .3; } }
 .icon-btn { border: 1px solid var(--line); background: var(--surface); color: var(--text-2); border-radius: 7px; height: 28px;
   padding: 0 9px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; }
@@ -262,7 +260,7 @@ kbd { font: 500 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; border:
 .st.s-waiting { border-color: var(--accent); }
 .st.s-closed { border-color: var(--line-strong); }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .st.s-working, .ni.cp .live.s-working, .dot.busy { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .st.s-working, .ni.cp .live.s-working { animation: none; } }
 
 /* an item opened in full */
 .item { max-width: 860px; padding: 22px 28px 40px; }
