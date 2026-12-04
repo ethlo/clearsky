@@ -1113,7 +1113,7 @@ function renderAnswer(segs, running = false) {
     }
     if (g.type === 'permission') {
       const missing = permMissing(g);
-      return `<div class="perm"><div class="perm-t">${stamp(g.at)}${esc(g.title)}</div>${g.detail ? `<code>${esc(g.detail)}</code>` : ''}${g.note ? `<div class="perm-n">${esc(g.note)}</div>` : ''}
+      return `<div class="perm"><div class="perm-t">${stamp(g.at)}${esc(g.title)}</div>${g.detail ? `<code>${esc(g.detail)}</code>` : ''}${g.note ? `<div class="perm-n"${g.help ? ` title="${esc(g.help)}"` : ''}>${esc(g.note)}${g.help ? ' <span class="perm-i">ⓘ</span>' : ''}</div>` : ''}
         ${g.advice ? `<div class="perm-a a-${g.advice.level === 'fine' ? 'fine' : 'check'}" title="Clearsky's advice, from GitHub's and Jira's facts (not from PR or ticket text). You decide.">${esc(g.advice.text)}</div>` : ''}
         ${g.fields && !g.answered ? permFields(g) : ''}
         <div class="perm-b">${g.answered ? `<span class="perm-done">${esc(g.answered)}</span>`
