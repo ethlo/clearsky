@@ -111,9 +111,8 @@
   button:disabled { opacity: .6; cursor: default; }
   .msg { font-size: 13px; color: var(--text-2); }
   .code { font: 600 20px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .08em; }
-  .rs-bar { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 12px 24px 0; max-width: 712px; font-size: 13px; }
-  .rs-bar > div:first-child { flex: 1; min-width: 200px; }
-  @media (max-width: 520px) { .rs-bar { margin: 10px 12px 0; } }
+  .rs-bar { margin: 8px 18px 0; }
+  @media (max-width: 520px) { .rs-bar { margin: 8px 6px 0; } }
   ul#sys-why { margin: 4px 0 0; padding-left: 18px; }
   section a { color: var(--accent); }
   section a:hover { text-decoration: underline; }
@@ -350,10 +349,10 @@
 
   <section id="system">
     <h2>System <span class="state" id="sys-state"></span></h2>
-    <h3>Restart<span class="more">A restart loads newer code on disk (after a <code>git pull</code>), plugins you added, removed or updated, and settings Clearsky reads only when it starts. <b>Restart</b> waits until no chat started here is mid-answer or waiting for your OK; background jobs hold it up too. <b>Restart now</b> stops them: chats carry on with your next message, and cut-short jobs tell their chat. In a terminal: <code>clearsky restart</code> or <code>clearsky restart --now</code>.</span></h3>
+    <h3>Restart<span class="more">A restart loads newer code on disk (after a <code>git pull</code>), plugins you added, removed or updated, and settings Clearsky reads only when it starts. <b>Restart</b> restarts at once. Chats are kept: a chat that was mid-answer stops there and carries on with your next message, and a cut-short background job tells its chat. In a terminal: <code>clearsky restart</code>.</span></h3>
     <p class="hint" id="sys-now">Loading…</p>
     <ul class="hint" id="sys-why" hidden></ul>
-    <div class="row"><button data-sys-restart="idle">Restart</button><button class="secondary" data-sys-restart="now">Restart now</button><span class="msg" id="sys-msg"></span></div>
+    <div class="row"><button data-sys-restart>Restart</button><span class="msg" id="sys-msg"></span></div>
   </section>
 
   <section>
@@ -422,53 +421,47 @@ async function post(path, body) {
 }
 
 // ---------------------------------------------------------------- restart
-// The bar at the top says when a restart is needed and why; Settings → System always has
-// Restart (waits for busy chats) and Restart now. Saving anything here checks again.
+// The line at the top says when a restart would load something; Settings → System always has
+// Restart. Restart means now (chats carry on afterwards). Saving anything here checks again.
 let restartInfo = null, restarting = false;
 const busyText = (busy) => `${busy.length} busy chat${busy.length > 1 ? 's' : ''}`;
 async function loadRestart() {
   if (restarting) return;
   try { restartInfo = await (await fetch('/api/restart', { cache: 'no-store' })).json(); } catch { return; }
   if (restarting) return; // Restart was pressed while this was on its way
-  const { pending, busy = [], reasons = [], startedAt } = restartInfo, bar = $('#rs-bar');
+  const { busy = [], reasons = [], startedAt } = restartInfo, bar = $('#rs-bar');
   const since = startedAt ? new Date(startedAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-  bar.hidden = !pending && !reasons.length;
-  if (!bar.hidden) {
-    bar.innerHTML = pending
-      ? `<div><b>Restart waiting</b> for ${busy.length ? `${busyText(busy)} to finish: ${busy.map((c) => esc(c.title)).join(', ')}` : 'a moment…'}</div><div class="acts"><button class="primary" data-sys-restart="now">Restart now</button></div>`
-      : `<div><b>Restart needed.</b> ${reasons.map((r) => esc(r.text)).join(', ')}.${busy.length ? ` Waits for ${busyText(busy)}.` : ''}</div>
-         <div class="acts"><button class="primary" data-sys-restart="idle">Restart</button>${busy.length ? '<button data-sys-restart="now">Restart now</button>' : ''}</div>`;
-  }
-  $('#sys-state').textContent = pending ? 'restarting' : reasons.length ? 'restart needed' : '';
-  $('#sys-state').className = `state ${pending || reasons.length ? 'bad' : ''}`;
-  $('#sys-now').textContent = pending ? `Restart waiting for ${busy.length ? busyText(busy) : 'a moment'}.`
-    : `Running since ${since}. ${reasons.length ? 'A restart loads:' : 'Nothing waits for a restart.'}${busy.length ? ` ${busyText(busy)} now.` : ''}`;
+  const stops = busy.length ? ` Stops ${busyText(busy)} (${busy.map((c) => c.title).join(', ')}); they carry on with your next message.` : '';
+  bar.hidden = !reasons.length;
+  if (!bar.hidden) bar.innerHTML = `<button type="button" data-sys-restart title="${esc(`A restart loads: ${reasons.map((r) => r.text).join(', ')}.${stops}`)}">${RESTART_ICON}Restart to update</button>`;
+  $('#sys-state').textContent = reasons.length ? 'update ready' : '';
+  $('#sys-state').className = 'state';
+  $('#sys-now').textContent = `Running since ${since}. ${reasons.length ? 'A restart loads:' : 'Nothing new to load.'}${stops}`;
   $('#sys-why').hidden = !reasons.length;
   $('#sys-why').innerHTML = reasons.map((r) => `<li>${esc(r.text)}</li>`).join('');
 }
+const RESTART_ICON = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-sys-restart]');
   if (!b) return;
-  const now = b.dataset.sysRestart === 'now', busy = restartInfo?.busy || [];
-  if (now && busy.length && !confirm(`Restart now? This stops:\n${busy.map((c) => `• ${c.title}`).join('\n')}\n\nYou can continue them afterwards.`)) return;
   b.disabled = true;
-  try { await post('/api/restart', { force: now }); } catch (err) { b.disabled = false; $('#sys-msg').textContent = err.message; return; }
+  try { await post('/api/restart', {}); } catch (err) { b.disabled = false; $('#sys-msg').textContent = err.message; return; }
   restarting = true;
   const was = restartInfo?.startedAt;
-  const say = (t) => { const bar = $('#rs-bar'); bar.hidden = false; bar.innerHTML = `<div><b>${t}</b></div>`; $('#sys-msg').textContent = t; };
-  say(now || !busy.length ? 'Restarting… the page reloads when Clearsky is back.' : `Restarting when ${busyText(busy)} finish… the page reloads when Clearsky is back.`);
+  $('#rs-bar').hidden = false; $('#rs-bar').innerHTML = `<button type="button" disabled>${RESTART_ICON}Restarting…</button>`;
+  $('#sys-msg').textContent = 'Restarting… the page reloads when Clearsky is back.';
   // Wait for the old server to go away and the new one to answer, then reload.
+  const started = Date.now();
   let wentDown = false;
   const poll = async () => {
     try {
       const r = await (await fetch('/api/restart', { cache: 'no-store' })).json();
-      if (wentDown || (r.startedAt && r.startedAt !== was)) return location.reload(); // a new Clearsky answers
-      if (!r.pending) { restarting = false; return loadRestart(); } // it gave up waiting
+      if (wentDown || (r.startedAt && r.startedAt !== was) || Date.now() - started > 60_000) return location.reload(); // a new Clearsky answers
     }
     catch { wentDown = true; }
-    setTimeout(poll, 1000);
+    setTimeout(poll, 700);
   };
-  setTimeout(poll, 1000);
+  setTimeout(poll, 700);
 });
 loadRestart();
 setInterval(() => { if (!document.hidden) loadRestart(); }, 10_000);
@@ -891,7 +884,7 @@ function loginHtml(l) {
 // Its setup: Clearsky's own have theirs in the page; a plugin's comes from its manifest.
 function setupHtml(p, fields) {
   if (!p.added) return `<div class="row"><button data-plug-add="${esc(p.name)}">Add ${esc(p.label)}</button><span class="msg"></span></div><div class="pp-preview"></div>`;
-  if (!p.loaded) return `<div class="row"><button data-sys-restart="idle">Restart to load</button><span class="msg">Clearsky loads plugins when it starts.</span></div>`;
+  if (!p.loaded) return `<div class="row"><button data-sys-restart>Restart to load</button><span class="msg">Clearsky loads plugins when it starts.</span></div>`;
   const kind = (f) => (f.secret ? ' type="password" autocomplete="off"' : f.type === 'list' ? ` data-list data-item="${esc(f.item || '')}" placeholder="${esc(f.empty || '')}"`
     : f.type === 'map' ? ` data-map data-item="${esc(f.item || '')}" data-value="${esc(f.valueItem || '')}" placeholder="${esc(f.empty || '')}"` : '');
   const long = (f) => f.hint.length > 90;

@@ -110,12 +110,18 @@ function ago(iso) {
 
 const state = { plan: null };
 let pending = 0;
+// While data loads, the refresh button at the bottom of the menu turns quietly and says when it
+// last updated in its tooltip; the line next to it is only for things you did (saved, copied, failed).
 function busy(delta) {
   pending += delta;
-  $('#dot').classList.toggle('busy', pending > 0);
-  if (pending > 0) $('#status').textContent = 'Updating…';
-  else $('#status').textContent = `Updated ${hm(new Date())}`;
+  const b = $('#refresh');
+  b.classList.toggle('spin', pending > 0);
+  b.title = pending > 0 ? 'Updating…' : `Refresh everything · updated ${hm(new Date())}`;
 }
+// A note there goes away by itself after a while.
+let statusTimer;
+new MutationObserver(() => { clearTimeout(statusTimer); if ($('#status').textContent) statusTimer = setTimeout(() => { $('#status').textContent = ''; }, 10_000); })
+  .observe($('#status'), { childList: true, characterData: true, subtree: true });
 
 async function getJson(url) {
   const res = await fetch(url);

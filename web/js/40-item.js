@@ -654,43 +654,44 @@ document.addEventListener('focusout', (e) => { if (e.target.closest('[data-issue
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideCard(); });
 
 // ---------------------------------------------------------------- restarting Clearsky
-// When a restart is needed (newer code on disk after a pull, a plugin added, removed or updated,
-// a setting only read at start), this note says why. Clearsky restarts once no chat started here
-// is mid-answer or waiting on your Allow/Deny; Restart now stops those chats (they can be
-// continued afterwards). Restart and Restart now are also always in Settings → System.
+// When a restart would load something (newer code on disk after a pull, a plugin added, removed
+// or updated, a setting only read at start), one quiet line at the top of the menu says so; what
+// and which busy chats it would stop are in its tooltip. Restart means now: chats are kept, and a
+// turn it cuts off carries on with your next message. Settings → System has Restart too.
 let restartInfo = null;
 async function loadRestart() {
-  try { restartInfo = await getJson('/api/restart'); } catch { return; }
-  const { pending, busy = [], reasons = [] } = restartInfo, el = $('#restart-note');
-  el.hidden = !pending && !reasons.length;
+  if (restartInfo?.going) return;
+  let info;
+  try { info = await getJson('/api/restart'); } catch { return; }
+  if (restartInfo?.going) return; // Restart was pressed while this was on its way
+  restartInfo = info;
+  const { busy = [], reasons = [] } = info, el = $('#restart-note');
+  el.hidden = !reasons.length;
   if (el.hidden) return;
-  const list = busy.length ? `<ul>${busy.map((c) => `<li>${esc(c.title)} (${c.status === 'needs-you' ? 'waiting for your OK' : 'working'})</li>`).join('')}</ul>` : '';
-  const why = reasons.slice(0, 4).map((r) => esc(r.text)).join(', ') + (reasons.length > 4 ? ` and ${reasons.length - 4} more` : '');
-  el.innerHTML = pending
-    ? `<div><b>Restart waiting</b> for ${busy.length ? `${busy.length} ${AGENT} chat${busy.length > 1 ? 's' : ''} to finish:` : 'a moment…'}</div>${list}
-       <div class="acts"><button class="primary" data-restart="now">Restart now</button></div>`
-    : `<div><b>Restart needed.</b> <span title="A restart loads these">${why}</span>${busy.length ? ` (waits for ${busy.length} busy chat${busy.length > 1 ? 's' : ''})` : ''}.</div>${list}
-       <div class="acts"><button class="primary" data-restart="idle">Restart</button>${busy.length ? '<button data-restart="now">Restart now</button>' : ''}</div>`;
+  const tip = `A restart loads: ${reasons.map((r) => r.text).join(', ')}.`
+    + (busy.length ? ` It stops ${busy.map((c) => c.title).join(', ')}; send a message there to carry on.` : '') + ' Click to restart now.';
+  el.innerHTML = `<button type="button" data-restart title="${esc(tip)}">${icon('refresh', 12)}Restart to update</button>`;
 }
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-restart]');
   if (!b) return;
-  const now = b.dataset.restart === 'now', busy = restartInfo?.busy || [];
-  if (now && busy.length && !confirm(`Restart now? This stops:\n${busy.map((c) => `• ${c.title}`).join('\n')}\n\nYou can continue them afterwards.`)) return;
   b.disabled = true;
-  try { await post('/api/restart', { force: now }); } catch (err) { b.disabled = false; return alert(err.message); }
-  $('#restart-note').innerHTML = '<div><b>Restarting…</b> the page reloads when Clearsky is back.</div>';
+  try { await post('/api/restart', {}); } catch (err) { b.disabled = false; return alert(err.message); }
+  const was = restartInfo?.startedAt;
+  restartInfo = { ...restartInfo, going: true };
+  $('#restart-note').hidden = false;
+  $('#restart-note').innerHTML = `<button type="button" disabled>${icon('refresh', 12)}Restarting…</button>`;
   // Wait for the old server to go away and the new one to answer, then reload.
   const started = Date.now();
   let wentDown = false;
   const poll = async () => {
     try {
       const r = await (await fetch('/api/restart', { cache: 'no-store' })).json();
-      if (wentDown || (r.startedAt && r.startedAt !== restartInfo?.startedAt) || Date.now() - started > 60_000) return location.reload(); // a new Clearsky answers
+      if (wentDown || (r.startedAt && r.startedAt !== was) || Date.now() - started > 60_000) return location.reload(); // a new Clearsky answers
     } catch { wentDown = true; }
-    setTimeout(poll, 1000);
+    setTimeout(poll, 700);
   };
-  setTimeout(poll, 1000);
+  setTimeout(poll, 700);
 });
 loadRestart();
 setInterval(() => { if (!document.hidden) loadRestart(); }, 15_000);
