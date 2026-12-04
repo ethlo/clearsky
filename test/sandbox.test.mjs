@@ -4,7 +4,7 @@ import { mkdtempSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { srtSettings, githubLogin, parseDomains, checkDomains, DEFAULT_DOMAINS, repoGuards, gitFolder } from '../lib/sandbox.mjs';
+import { srtSettings, githubLogin, parseDomains, checkDomains, DEFAULT_DOMAINS, repoGuards, gitFolder, trustSystemCas } from '../lib/sandbox.mjs';
 
 test('the sandbox lets Copilot write only in its folders and hides secrets', () => {
   const s = srtSettings({ cwd: '/home/me/dev/acme/abc', folders: ['~/dev/acme', '/home/me/dev/acme'], home: '/home/me' });
@@ -163,4 +163,12 @@ test('in the real sandbox: work is written; hooks, git settings and the agent\'s
     assert.ok(!existsSync('/tmp/clearsky-own'), 'what the chat writes in /tmp stays in its own /tmp');
     assert.deepEqual(out, { otherSocket: 'no', otherFile: 'no', door: 'yes', tmp: 'yes', work: 'yes', commit: 'yes', hook: 'no', config: 'no', mcp: 'no', skill: 'no', newHook: 'no', state: 'yes', run: 'no', readRun: 'yes' });
   } finally { for (const sv of servers) sv.close(); await stopSandbox(); }
+});
+
+test('srt\'s proxy checks certificates with the machine\'s authorities too', () => {
+  let set = null;
+  const t = { getCACertificates: (w) => (w === 'system' ? ['A', 'C'] : ['A', 'B']), setDefaultCACertificates: (l) => { set = l; } };
+  assert.equal(trustSystemCas(t), true);
+  assert.deepEqual(set, ['A', 'B', 'C']);
+  assert.equal(trustSystemCas({}), false, 'an older Node: left as it is');
 });

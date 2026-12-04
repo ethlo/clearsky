@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HostDoor, hostRule, ruleMatches, stepLines, describeRequest, commandNotes, redact } from '../lib/host-door.mjs';
+import { HostDoor, tlsProblem, problemLine, hostRule, ruleMatches, stepLines, describeRequest, commandNotes, redact } from '../lib/host-door.mjs';
+import { EventEmitter } from 'node:events';
 
 const chat = (id, mode = 'sandboxed') => ({ id, mode });
 function door({ chats = [chat('a')], answers = [], ...rest } = {}) {
@@ -8,7 +9,7 @@ function door({ chats = [chat('a')], answers = [], ...rest } = {}) {
   const d = new HostDoor({
     chats: () => chats,
     ask: async (card, cs, info) => { asked.push({ card, chats: cs.map((c) => c.id), info }); return typeof answers[0] === 'function' ? answers.shift()() : answers.shift(); },
-    always: () => always, addAlways: (r) => always.push(r), ...rest,
+    always: () => always, addAlways: (r) => always.push(r), probe: async () => null, ...rest,
   });
   return { d, asked, always };
 }
@@ -319,4 +320,39 @@ test('a host a chat\'s VM asks for while the chat isn\'t working asks that chat,
   assert.deepEqual(asked, [['vm']]);
   assert.equal(await d.decide({ host: 'sso.example.test', port: 443 }), true, 'allowed in that chat: no second card');
   assert.equal(asked.length, 1);
+});
+
+test('an allowed HTTPS host this machine can\'t reach says why, instead of only a 502', async () => {
+  const warned = [];
+  const { d } = door({ answers: ['chat'], probe: async () => 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', warn: (cs, line) => warned.push([cs.map((c) => c.id), line]) });
+  assert.equal(await d.decide({ host: 'sso.example', port: 443 }), true);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(warned.length, 1);
+  assert.deepEqual(warned[0][0], ['a']);
+  assert.match(warned[0][1], /^sso\.example: its certificate isn't trusted on this machine \(UNABLE_TO_VERIFY_LEAF_SIGNATURE\), so requests there get "502 Bad Gateway"/);
+});
+
+test('no check when it works, when denied, or when Clearsky doesn\'t read the host', async () => {
+  const warned = [], probed = [];
+  const probe = async (h) => { probed.push(h); return null; };
+  await door({ answers: ['allow'], probe, warn: () => warned.push(1) }).d.decide({ host: 'ok.example', port: 443 });
+  await door({ answers: ['deny'], probe, warn: () => warned.push(1) }).d.decide({ host: 'no.example', port: 443 });
+  await door({ answers: ['allow'], readable: () => false, probe, warn: () => warned.push(1) }).d.decide({ host: 'raw.example', port: 443 });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(probed, ['ok.example']);
+  assert.equal(warned.length, 0);
+});
+
+test('problem lines: certificate, name not found, no answer', () => {
+  assert.equal(problemLine('a.example', null), null);
+  assert.match(problemLine('a.example', 'SELF_SIGNED_CERT_IN_CHAIN'), /certificate isn't trusted/);
+  assert.match(problemLine('a.example', 'ENOTFOUND'), /can't find it \(ENOTFOUND: a VPN down\?\)/);
+  assert.match(problemLine('a.example', 'ECONNREFUSED'), /doesn't answer from this machine \(ECONNREFUSED\)/);
+});
+
+test('tlsProblem: a certificate signed by an unknown authority is named by its code', async () => {
+  const fake = () => { const s = new EventEmitter(); s.destroy = () => {}; setImmediate(() => s.emit('error', Object.assign(new Error('x'), { code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' }))); return s; };
+  assert.equal(await tlsProblem('a.example', 443, { connect: fake }), 'UNABLE_TO_VERIFY_LEAF_SIGNATURE');
+  const good = (o, cb) => { const s = new EventEmitter(); s.destroy = () => {}; setImmediate(cb); return s; };
+  assert.equal(await tlsProblem('a.example', 443, { connect: good }), null);
 });
