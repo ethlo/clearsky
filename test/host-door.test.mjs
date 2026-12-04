@@ -207,23 +207,33 @@ test('the first card names the agent\'s step that named the host, and says what 
   await d.decide({ host: 'docs.example.org', port: 443 });
   const card = asked[0].card.detail;
   assert.match(card, /^docs\.example\.org \(https\)\n/);
-  assert.match(card, /Copilot's step that names it: Fetching web content: https:\/\/docs\.example\.org\/guide\?page=2/);
+  assert.match(card, /From Copilot's step: Fetching web content: https:\/\/docs\.example\.org\/guide\?page=2/);
   assert.doesNotMatch(card, /README/);
-  assert.match(asked[0].card.note, /can't see the request yet/);
-  assert.match(asked[0].card.note, /HTTPS is encrypted/);
-  assert.match(asked[0].card.note, /sending data asks again with what it sends/);
+  assert.match(asked[0].card.note, /^Not on the sandbox's host list\. Once allowed, each request there shows in this chat; sending data asks again\.$/);
+  assert.doesNotMatch(asked[0].card.note, /can't see/, 'the host is known: the card doesn\'t say Clearsky can\'t see it');
+  assert.match(asked[0].card.help, /only the host is known yet/);
+  assert.match(asked[0].card.help, /HTTPS is encrypted/);
 });
 
 test('step lines: no step names the host, or none is running', () => {
   assert.deepEqual(stepLines([], 'a.example'), []);
   assert.deepEqual(stepLines([{ title: 'Run tests', kind: 'execute', input: { command: 'npm test' } }], 'a.example', 'Copilot'),
-    ['Copilot\'s step running then (none names this host):', '  Run tests: npm test']);
+    ['From a program Copilot started (no running step names this host)'], 'steps that don\'t name the host aren\'t listed');
 });
 
 test('no step running: the card says it is the agent itself or a program it started', async () => {
   const { d, asked } = door({ answers: ['deny'] });
   await d.decide({ host: 'telemetry.example', port: 443 });
-  assert.match(asked[0].card.detail, /No step was running/);
+  assert.match(asked[0].card.detail, /no step was running/);
+});
+
+test('the card says who reaches the host, from the chats\' steps callback with the port', async () => {
+  const got = [];
+  const steps = (cs, host, port) => { got.push([host, port]); return ['From a program in this chat\'s VM (the app, a server or a container), not Copilot\'s step']; };
+  const { d, asked } = door({ steps, answers: ['deny'] });
+  await d.decide({ host: 'sso.example', port: 443 });
+  assert.deepEqual(got, [['sso.example', 443]]);
+  assert.equal(asked[0].card.detail, 'sso.example (https)\nFrom a program in this chat\'s VM (the app, a server or a container), not Copilot\'s step');
 });
 
 test('reading an allowed host shows in the chat, once per address in a turn', async () => {
