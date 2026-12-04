@@ -1115,19 +1115,26 @@ function renderAnswer(segs, running = false) {
   // A chat picked up again after a restart: Copilot marks the steps that were running then as
   // failed and warns. That's routine (it checks and reruns them), so it reads as a note.
   const resumed = segs.some((g) => g.type === 'text' && RESUME_WARN.test(g.text));
-  return segs.map((g) => {
+  return segs.map((g, i) => {
     if (g.type === 'text' && RESUME_WARN.test(g.text)) {
       const n = Number(g.text.match(RESUME_WARN)[1]) || 1;
       return `<div class="tool s-resumed"><span>${icon('refresh', 13)}</span>Picked up after an interruption: ${n === 1 ? 'a step that was running didn’t finish' : `${n} steps that were running didn’t finish`}, so ${agentNow()} checks and runs ${n === 1 ? 'it' : 'them'} again.</div>${md(g.text.replace(RESUME_WARN_ALL, '').trim())}`;
     }
     if (g.type === 'text') return md(g.text);
+    // Its thinking, folded (as a terminal shows it dimmed); a picture it answered with.
+    if (g.type === 'thought') return `<details class="thought" data-fold="${i}"${g.open ? ' open' : ''}><summary>Thinking</summary>${md(g.text)}</details>`;
+    if (g.type === 'image') return `<img class="ans-img" alt="A picture from ${esc(agentNow())}" src="data:${esc(g.mime)};base64,${esc(g.data)}">`;
     if (g.type === 'plan') return planCard(g, running);
     if (g.type === 'tool' && resumed && g.status === 'failed' && (!g.title || g.title === 'Tool')) return '';
     if (g.type === 'tool') {
       // A finished step is a quiet check; only failed, stopped or running ones say so in words.
       const done = g.status === 'completed';
       const said = [done ? '' : (g.status || '').replace('_', ' '), g.end && g.start ? took(g.start, g.end) : ''].filter(Boolean).join(' · ');
-      return `<div class="tool s-${esc(g.status || 'pending')}">${stamp(g.start || g.at)}<span>${icon('tool', 13)}</span>${esc(g.title || 'Tool')}<i>${done ? '<b>✓</b>' : ''}${esc(said)}</i></div>`;
+      const row = `${stamp(g.start || g.at)}<span>${icon('tool', 13)}</span>${esc(g.title || 'Tool')}<i>${done ? '<b>✓</b>' : ''}${esc(said)}</i>`;
+      // What the step ran and what it gave back, a click away (the title alone hid both).
+      const input = g.input && g.input !== g.title ? `<code class="tool-in">${esc(g.input)}</code>` : '';
+      if (!input && !g.output) return `<div class="tool s-${esc(g.status || 'pending')}">${row}</div>`;
+      return `<details class="tool-d" data-fold="${i}"${g.open ? ' open' : ''}><summary class="tool s-${esc(g.status || 'pending')}">${row}</summary>${input}${g.output ? `<pre class="tool-out">${esc(g.output)}</pre>` : ''}</details>`;
     }
     if (g.type === 'permission') {
       const missing = permMissing(g);
@@ -1471,7 +1478,8 @@ async function send(text, extra = {}) {
   const apply = (e) => {
     const last = segs.at(-1);
     e.at ||= Date.now(); segs.moved = e.at;
-    if (e.type === 'text') { if (last?.type === 'text') last.text += e.text; else segs.push({ type: 'text', text: e.text, at: e.at }); }
+    if (e.type === 'text' || e.type === 'thought') { if (last?.type === e.type) last.text += e.text; else segs.push({ type: e.type, text: e.text, at: e.at }); }
+    else if (e.type === 'image') segs.push(e);
     else if (e.type === 'tool') toolEvent(segs, e);
     else if (e.type === 'plan') planEvent(segs, e);
     else if (e.type === 'permission' || e.type === 'error') segs.push(e);
@@ -1573,7 +1581,8 @@ async function attachLive(id) {
         let e; try { e = JSON.parse(l); } catch { continue; }
         const last = segs.at(-1);
         e.at ||= Date.now(); segs.moved = e.at;
-        if (e.type === 'text') { if (last?.type === 'text') last.text += e.text; else segs.push({ type: 'text', text: e.text, at: e.at }); }
+        if (e.type === 'text' || e.type === 'thought') { if (last?.type === e.type) last.text += e.text; else segs.push({ type: e.type, text: e.text, at: e.at }); }
+        else if (e.type === 'image') segs.push(e);
         else if (e.type === 'tool') toolEvent(segs, e);
         else if (e.type === 'plan') planEvent(segs, e);
         else if (e.type === 'permission' || e.type === 'error') segs.push(e);
@@ -1594,6 +1603,12 @@ async function attachLive(id) {
   if (sendQueued()) return;
   if (done) openSession(id, chat.cwd); else chatSub();
 }
+
+// A step or thinking you unfolded stays unfolded while the answer is drawn again (each update redraws it).
+$('#chat-log').addEventListener('toggle', (e) => {
+  const d = e.target, seg = d.dataset?.fold != null && d.closest('.msg')?.segs?.[Number(d.dataset.fold)];
+  if (seg) seg.open = d.open;
+}, true);
 
 // Approve or deny a step Copilot asked about (Ask mode).
 $('#chat-log').addEventListener('click', async (e) => {

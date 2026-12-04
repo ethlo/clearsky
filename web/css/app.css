@@ -621,6 +621,16 @@ a.ref:hover { border-bottom-style: solid; }
 .tool.s-completed i { color: var(--muted); }
 .tool i b { color: var(--green); font-weight: 600; margin-right: 5px; }
 .tool.s-resumed { color: var(--muted); font-style: italic; }
+.tool-d > summary { cursor: pointer; list-style: none; }
+.tool-d > summary::-webkit-details-marker { display: none; }
+.tool-d > summary:hover { color: var(--text); }
+.tool-d[open] > summary span { color: var(--text-2); }
+.tool-in { display: block; margin: 2px 0 4px 21px; white-space: pre-wrap; word-break: break-all; font-size: 12px; }
+.tool-out { margin: 0 0 6px 21px; max-height: 20em; overflow: auto; font-size: 11.5px; white-space: pre-wrap; word-break: break-all; color: var(--text-2); }
+.thought { color: var(--muted); font-size: 12.5px; margin: 2px 0; }
+.thought > summary { cursor: pointer; font-style: italic; }
+.thought[open] { border-left: 2px solid var(--line); padding-left: 8px; }
+.ans-img { display: block; max-width: min(100%, 520px); border-radius: 8px; border: 1px solid var(--line); margin: 6px 0; }
 .rewind { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 10px; padding: 10px 12px; margin: 10px 0; max-width: 680px; }
 .rewind-t { display: flex; align-items: baseline; gap: 6px; font-weight: 600; font-size: 13px; flex-wrap: wrap; }
 .rewind-t svg { color: var(--accent); align-self: center; }
