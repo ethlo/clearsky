@@ -140,3 +140,46 @@ test('a card goes when the command waiting on it gives up, so a retry doesn\'t l
     assert.ok(!events.some((e) => e.type === 'permission-done' && e.id === id));
   } finally { acpChats.delete('gone-chat'); }
 });
+
+test('the same ticket again after acli refused it keeps your answer on its card, until it is made', async () => {
+  const { brokerAsk } = await import('../lib/app/chat-gate.mjs');
+  const { acpChats } = await import('../lib/app/chat-env.mjs');
+  const events = [];
+  const c = { agent: { brokerKey: 'k-again' }, mode: 'sandboxed', cwd: tmpdir(), jira: new Set(), waiting: new Map(), pending: new Map(), emit: (e) => events.push(e) };
+  acpChats.set('again-chat', c);
+  const argv = (...more) => create('--project', 'PAY', '--summary', 'Fix the cache', ...more);
+  const answerCard = () => new Promise((r) => {
+    const tick = setInterval(() => {
+      if (!c.waiting.size) return;
+      clearInterval(tick);
+      const [id, answer] = [...c.waiting][0];
+      c.waiting.delete(id); answer({ optionId: 'allow', values: { project: 'PAY', version: '' } });
+      r();
+    }, 5);
+  });
+  try {
+    const first = brokerAsk({ key: 'k-again', tool: 'acli', argv: argv('--assignee', 'someone'), cwd: tmpdir() });
+    await answerCard();
+    const ok = await first;
+    assert.deepEqual(ok.ticket, { project: 'PAY', version: null });
+    const cards = events.filter((e) => e.type === 'permission').length;
+    // acli refused it; the chat runs it again with another flag: no second card.
+    const again = await brokerAsk({ key: 'k-again', tool: 'acli', argv: argv('--assignee', 'me@example.com'), cwd: tmpdir() });
+    assert.deepEqual(again.ticket, { project: 'PAY', version: null });
+    assert.equal(events.filter((e) => e.type === 'permission').length, cards);
+    assert.match(events.at(-1).text, /same ticket again/);
+    // Made: the same ticket once more is a new one, and asks.
+    again.created();
+    const third = brokerAsk({ key: 'k-again', tool: 'acli', argv: argv(), cwd: tmpdir() });
+    await answerCard();
+    await third;
+    assert.equal(events.filter((e) => e.type === 'permission').length, cards + 1);
+  } finally { acpChats.delete('again-chat'); }
+});
+
+test('`--assignee @me` becomes your own Jira account', () => {
+  const out = ticketArgv(create('--project', 'X', '--assignee', '@me', '-s', 'S'), { project: 'PAY', version: null, me: '712020:abc' }, { readFile: () => '', writeFile: () => '' });
+  assert.deepEqual(out, create('--project', 'PAY', '--assignee', '712020:abc', '-s', 'S'));
+  assert.deepEqual(ticketArgv(create('--assignee=@me', '-s', 'S'), { project: 'PAY', version: null, me: 'id1' }, { readFile: () => '', writeFile: () => '' }), create('--assignee=id1', '-s', 'S', '--project', 'PAY'));
+  assert.deepEqual(ticketArgv(create('-a', '@me', '-s', 'S'), { project: 'PAY', version: null }, { readFile: () => '', writeFile: () => '' }), create('-a', '@me', '-s', 'S', '--project', 'PAY'), 'left as it is when Clearsky couldn\'t find you');
+});
