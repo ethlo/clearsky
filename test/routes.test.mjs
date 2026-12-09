@@ -28,7 +28,7 @@ const READS = {
   '/api/plan': ['plan', 'nextStandup', 'summary'], '/api/plugins': ['all', 'added', 'available'], '/api/restart': ['pending', 'busy', 'updateReady', 'reasons'], '/api/schedules': ['schedules', 'running', 'sandbox'],
   '/api/servers': ['hosts'], '/api/settings': ['file', 'github', 'jira', 'tracker', 'calendar'], '/api/sources': ['tracker', 'sources', 'errors'],
   '/api/standup': ['generatedAt', 'since', 'nextStandup'], '/api/standup/say': ['text'], '/api/team': ['team'], '/api/vm': ['vm', 'support'],
-  '/api/vms': ['limit', 'running', 'waiting', 'vms'], '/api/vpn': ['known', 'up'], '/api/work': ['generatedAt', 'plan', 'summary', 'github', 'jira'],
+  '/api/vms': ['limit', 'running', 'waiting', 'vms'], '/api/logins': ['problems'], '/api/vpn': ['known', 'up'], '/api/work': ['generatedAt', 'plan', 'summary', 'github', 'jira'],
   // Routes with a name in the path.
   '/api/source/github': ['login', 'reviewRequested', 'myPrs'], '/api/issue/OPS-1': ['key', 'summary', 'status'], '/api/issue/OPS-1/prs': ['key', 'prs'],
   '/api/copilot/sessions/abcdefgh': ['id', 'cwd'],

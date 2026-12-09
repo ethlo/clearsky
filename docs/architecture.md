@@ -4,7 +4,7 @@ Written 2026-10-29. This covers the shape of the system. The README covers setup
 
 ## Goal
 
-Clearsky is one local page that shows what needs your attention at work, and next to it a few personal things:
+Clearsky is a local app that shows, on one screen, what needs your attention at work, and next to it a few personal things:
 
 - **Work:** GitHub reviews and PRs, tickets and mentions from Jira or GitHub Issues (or none, see [Where your tickets live](trackers.md)), and plugins such as Slack.
 - **Personal:** school messages.
