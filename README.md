@@ -1,6 +1,6 @@
 # Clearsky
 
-One local page for what needs you at work: reviews, your PRs, your tickets (Jira or GitHub Issues), mentions, today's meetings and a stand-up summary, with a coding-agent chat next to it (GitHub Copilot CLI or Claude Code) that runs in a sandbox. It runs on your own machine with your own logins (`gh`, and `acli` if you use Jira), needs no tokens, and keeps nothing anywhere else.
+One screen for what needs you at work: reviews, your PRs, your tickets (Jira or GitHub Issues), mentions, today's meetings and a stand-up summary, with a coding-agent chat next to it (GitHub Copilot CLI or Claude Code) that runs in a sandbox. It runs on your own machine with your own logins (`gh`, and `acli` if you use Jira), needs no tokens, and keeps nothing anywhere else.
 
 Website, with a getting started guide: **https://clearsky.ethlo.com** (built from `site/`, this README and `docs/` by `npm run site`).
 
