@@ -482,7 +482,7 @@ function tableTitle(it, rel) {
   const m = it.title.match(/^\[?([A-Z][A-Z0-9_]+-\d+)\]?[:\s-]+\s*(.+)$/);
   return m && rel.some((x) => x.issue === m[1]) ? m[2] : it.title;
 }
-function tableRow(it, i, rel, chips, acts, fresh) {
+function tableRow(it, i, rel, chips, acts, fresh, cls = '') {
   const [lt, tone] = it.label || [];
   const readCol = !!it.data?.own && !$('#list').classList.contains('no-r');
   const cell = {
@@ -498,7 +498,7 @@ function tableRow(it, i, rel, chips, acts, fresh) {
     u: `<span class="c c-u age">${esc(shortAgo(it.at))}</span>`,
     r: `<span class="c c-r">${ownCell(it.data?.own, it.url)}</span>`,
   };
-  return `<li class="r tbl${it.group === 'waiting' ? ' quiet' : ''}${it.k === selK ? ' sel' : ''}" data-i="${i}" tabindex="-1">
+  return `<li class="r tbl${it.group === 'waiting' ? ' quiet' : ''}${cls}${it.k === selK ? ' sel' : ''}" data-i="${i}" tabindex="-1">
     ${fresh ? '<span class="new-dot" title="New since you last looked" aria-label="New"></span>' : ''}<span class="st ${esc(it.glyph)}"></span>
     ${WORK_COLS[listView].map(([c]) => cell[c]).join('')}${acts}</li>`;
 }
@@ -557,7 +557,7 @@ const backFromGitHub = () => { if (readPending && !document.hidden && Date.now()
 window.addEventListener('focus', backFromGitHub);
 document.addEventListener('visibilitychange', backFromGitHub);
 
-function itemRow(it, i) {
+function itemRow(it, i, cls = '') {
   const [lt, tone] = it.label || [];
   const fresh = it.kind !== 'session' && isNew(it.k, it.stamp);
   // A merged row shows the live chats on any part of the task with their state; otherwise the
@@ -570,11 +570,11 @@ function itemRow(it, i) {
     <button data-mute="${esc(it.k)}"${also ? ` data-also="${esc(also)}"` : ''} title="Snooze (H)" aria-label="Snooze">${MUTE_ICON}</button>
     <button data-done="${esc(it.k)}" data-stamp="${esc(it.stamp ?? '')}"${also ? ` data-also="${esc(also)}"` : ''} title="Done: hide until there's something new (E)" aria-label="Done">${DONE_ICON}</button></span>`;
   const rel = it.kind === 'session' ? [] : relatedItems(it, xrefAll);
-  if (WORK_COLS[listView]) return tableRow(it, i, rel, chips, acts, fresh);
+  if (WORK_COLS[listView]) return tableRow(it, i, rel, chips, acts, fresh, cls);
   // One related ticket or PR at most (it opens here); the rest is on the item's page.
   // On a merged row, every other part of the task, with where it stands.
   const xrefs = it.also?.length ? it.also.map((x) => xrefChip(x, true)).join('') : rel.slice(0, 1).map((x) => xrefChip(x, !it.pr)).join('');
-  return `<li class="r${it.group === 'waiting' ? ' quiet' : ''}${it.k === selK ? ' sel' : ''}" data-i="${i}" tabindex="-1">
+  return `<li class="r${it.group === 'waiting' ? ' quiet' : ''}${cls}${it.k === selK ? ' sel' : ''}" data-i="${i}" tabindex="-1">
     ${fresh ? '<span class="new-dot" title="New since you last looked" aria-label="New"></span>' : ''}<span class="st ${esc(it.glyph)}"></span>
     <span class="id"${refAttrs(it)}>${esc(it.ref || '')}</span>
     <span class="t"><a href="${esc(it.url || '#copilot')}"${it.url ? ' target="_blank" rel="noopener"' : ''}>${esc(it.title)}</a>${xrefs}${rowNext(it, rel)}${it.step ? `<span class="step">${esc(it.step)}</span>` : ''}</span>
@@ -592,6 +592,16 @@ function matchesQ(x, q) {
     d.type, d.priority, d.assignee, ...(d.fixVersions || []).map((v) => v.name), ...(d.pendingReviewers || []), ...(d.approvals || [])].filter(Boolean).join(' ').toLowerCase();
   return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
 }
+// How much a row in Needs you weighs, so the page can put first and make loudest what matters
+// most: 0 is stuck on you now (failing checks, changes asked for), 1 someone waits on you (a
+// review, a PR ready to merge or with feedback, a chat that needs your OK), 2 a reply, 3 can wait.
+function weight(it) {
+  const tone = (it.label || [])[1];
+  if (tone === 'red') return 0;
+  if (it.kind === 'session' || it.kind === 'review' || tone === 'amber' || tone === 'green') return 1;
+  return it.kind === 'mention' ? 2 : 3;
+}
+const byWeight = (list) => list.map((x, i) => [x, i]).sort((a, b) => weight(a[0]) - weight(b[0]) || a[1] - b[1]).map(([x]) => x);
 function renderList() {
   const el = $('#list'), all = inboxItems(), q = (listQ[listView] || '').trim();
   const shown = all.filter((x) => !x.done && !x.snoozed && matchesQ(x, q));
@@ -614,8 +624,8 @@ function renderList() {
     const { rows, loose } = mergeWork(live, sessionItems(), all);
     const of = (g) => rows.filter((x) => x.group === g);
     group(`${AGENT} now`, 's-working', [...loose.filter((x) => matchesQ(x, q)), ...of('copilot')], { hideEmpty: true });
-    group('Needs you', 'ment', of('needs'), { empty: loading ? null : 'Nothing needs you right now.' });
-    group('Your tickets', 'prog', of('tickets'), { hideEmpty: true });
+    group('Needs you', 'ment', byWeight(of('needs')), { empty: loading ? null : 'Nothing needs you right now.', weigh: true, top: true });
+    group('Your tickets', 'prog', of('tickets'), { hideEmpty: true, low: true });
     group('Waiting on others', 'wait', of('waiting'), { hideEmpty: true, fold: !showWaiting });
   } else if (listView === 'reviews') group('Reviews for you', 'rev', by((x) => x.kind === 'review'), { empty: 'No reviews waiting.' });
   else if (listView === 'prs') {
@@ -640,7 +650,7 @@ function renderList() {
   if (q && groups.every((g) => !g.items.length)) html += `<div class="empty">Nothing here matches “${esc(q)}”.</div>`;
   for (const g of groups) {
     if (!g.items.length && g.hideEmpty) continue;
-    const head = `<div class="gh"><span class="st ${g.glyph}" style="width:12px;height:12px"></span>${esc(g.title)} <span class="n">${g.items.length}</span>`;
+    const head = `<div class="gh${g.top ? ' top' : ''}"><span class="st ${g.glyph}" style="width:12px;height:12px"></span>${esc(g.title)} <span class="n">${g.items.length}</span>`;
     if (g.fold) {
       const peek = g.items.slice(0, 3).map((x) => `${x.ref}${x.step ? ` ${x.step}` : ''}`).join(' · ');
       html += `${head}<span class="more-l">· ${esc(peek)}</span><span class="spacer" style="flex:1"></span><button data-unfold>Show</button></div>`;
@@ -648,7 +658,11 @@ function renderList() {
     }
     html += `${head}${g.title === 'Waiting on others' && listView === 'inbox' ? '<span class="spacer" style="flex:1"></span><button data-unfold>Hide</button>' : ''}</div>`;
     if (WORK_COLS[listView]) g.items = sortRows(listView, g.items);
-    html += g.items.length ? `<ul class="list">${g.items.map((it) => itemRow(it, listItems.push(it) - 1)).join('')}</ul>`
+    // Weight shows too: the first row that's stuck on you or waited for leads, mentions are
+    // lighter, what can wait and your tickets are quieter still.
+    const lead = g.weigh && !WORK_COLS[listView] ? g.items.find((x) => weight(x) <= 1) : null;
+    const cls = (it) => (g.weigh ? ` w${weight(it)}${it === lead ? ' lead' : ''}` : g.low ? ' low' : '');
+    html += g.items.length ? `<ul class="list">${g.items.map((it) => itemRow(it, listItems.push(it) - 1, cls(it))).join('')}</ul>`
       : g.empty === null ? skeleton(3) : `<div class="empty">✓ ${esc(g.empty)}</div>`;
   }
   // What you put away: done (back when something new happens) and snoozed (back at a set time).
