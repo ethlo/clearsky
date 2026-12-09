@@ -86,10 +86,15 @@ function itemForKey(k) {
   return { group: 'linked', kind: 'linked', k: `linked:${k}`, pr: m[1] === 'pr' ? `${m[2]}#${m[3]}` : null, ref: `${shortRepo(m[2])} #${m[3]}`, url,
     title: `${m[2]}#${m[3]}`, src: 'GitHub', glyph: 'todo', label: ['not in your lists'], step: 'Not in your lists.', data: { repo: m[2], number: Number(m[3]) } };
 }
+// One rule for links to a ticket, PR or GitHub issue: its name opens it here (the item page, which
+// has Open on GitHub/Jira ↗), and its href is the source, so Ctrl/⌘/Shift or middle-click opens
+// GitHub or Jira instead. Buttons marked ↗ and the hover card's foot go to the source; things
+// Clearsky has no page for (repos, CI runs, calendar, Links, files) go to their own site.
+const openKeyOf = (a) => a.dataset.openKey || (a.dataset.pr ? `pr:${a.dataset.pr}` : a.dataset.issue ? `issue:${a.dataset.issue}` : a.dataset.gh ? `gh:${a.dataset.gh}` : null);
 document.addEventListener('click', (e) => {
-  const a = e.target.closest('[data-open-key]');
-  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-  const it = itemForKey(a.dataset.openKey);
+  const a = e.target.closest('[data-open-key], a[data-pr], a[data-issue], a[data-gh]');
+  if (!a || a.closest('#hc') || a.matches('[data-read]') || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+  const it = itemForKey(openKeyOf(a));
   if (!it) return;
   e.preventDefault(); e.stopPropagation();
   openItem(it);
@@ -656,7 +661,7 @@ function renderList() {
   const done = all.filter((x) => x.done && scope(x)), later = all.filter((x) => x.snoozed && scope(x));
   if (done.length || later.length) {
     const label = [done.length && `${done.length} done`, later.length && `${later.length} snoozed`].filter(Boolean).join(', ');
-    const item = (m, note, btn) => `<li><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.ref)} · ${esc(m.title)}</a><span>${note}</span>${btn}</li>`;
+    const item = (m, note, btn) => `<li><a href="${esc(m.url)}" target="_blank" rel="noopener" data-xref="${esc(m.k)}">${esc(m.ref)} · ${esc(m.title)}</a><span>${note}</span>${btn}</li>`;
     html += `<div class="inbox-foot"><button class="muted-toggle" id="later-toggle">${showLater ? 'Hide' : 'Show'} ${label}</button>${showLater ? `<ul class="muted-list">${
       done.map((m) => item(m, 'done', `<button data-undone="${esc(m.k)}">Undo</button>`)).join('')}${
       later.map((m) => item(m, `until ${when(m.snoozed)}`, `<button data-unmute="${esc(m.k)}">Unsnooze</button>`)).join('')}</ul>` : ''}</div>`;

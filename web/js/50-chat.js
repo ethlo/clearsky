@@ -703,9 +703,9 @@ function mdInline(text) {
   // load, are a link.
   t = t.replace(/!\[([^\]\n]*)\]\(<?([^\s)>]+)>?(?:\s+"[^"]*")?\)/g, (m, alt, src) => hold(/^https?:\/\//.test(src) ? `<a href="${esc(src)}" target="_blank" rel="noopener">${esc(alt || src)}</a>`
     : mdDoc && !/^[a-z]+:/i.test(src) ? `<img class="md-img" alt="${esc(alt)}" src="${esc(fileSrc(docPath(mdDoc.dir, src)))}">` : esc(alt)));
-  t = t.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, label, url) => hold(`<a href="${esc(url)}" target="_blank" rel="noopener">${linkify(label, jiraBaseGuess())}</a>`));
+  t = t.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, label, url) => hold(`<a href="${esc(url)}" target="_blank" rel="noopener"${refData(url)}>${linkify(label, jiraBaseGuess())}</a>`));
   t = t.replace(/\[([^\]\n]+)\]\(<?([^\s)>:]+)>?\)/g, (m, label, target) => hold(mdLink(linkify(label, jiraBaseGuess()), target)));
-  t = t.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (m, pre, url) => pre + hold(`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>`));
+  t = t.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (m, pre, url) => pre + hold(`<a href="${esc(url)}" target="_blank" rel="noopener"${refData(url)}>${esc(url)}</a>`));
   // Emphasis as markers before escaping, so the tags linkify writes are never touched.
   t = t.replace(/\*\*([^*\n]+)\*\*/g, '\u0002b$1\u0003b').replace(/__([^_\n]+)__/g, '\u0002b$1\u0003b')
     .replace(/(^|[^\w*])\*(?!\s)([^*\n]+?)\*(?!\w)/g, '$1\u0002i$2\u0003i').replace(/(^|[^\w])_(?!\s)([^_\n]+?)_(?!\w)/g, '$1\u0002i$2\u0003i')

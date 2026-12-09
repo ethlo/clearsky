@@ -57,3 +57,14 @@ test('map: a change the proxy could not put down to one chat is no chat\'s, only
   assert.deepEqual(c2.nodes, []);
   assert.equal(c2.shared, 1);
 });
+
+test('map: only PRs a chat acts on as their author count as its own', () => {
+  const writes = [
+    { at: '2026-01-01T10:03:00Z', where: 'github', what: 'POST acme/api/pulls/9/requested_reviewers', target: 'acme/api', chats: [{ id: 'c1' }], decided: 'auto' },
+    { at: '2026-01-01T10:02:00Z', where: 'github', what: 'POST acme/api/pulls/8/reviews', target: 'acme/api', chats: [{ id: 'c1' }], decided: 'auto' },
+    { at: '2026-01-01T10:01:00Z', where: 'github', what: 'POST acme/api/issues/7/comments', target: 'acme/api', chats: [{ id: 'c1' }], decided: 'auto' },
+  ];
+  const [c1] = buildMap(writes);
+  assert.deepEqual(c1.nodes[0].prs, [7, 8, 9]);
+  assert.deepEqual(c1.nodes[0].ownPrs, [9]);
+});

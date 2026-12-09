@@ -392,6 +392,13 @@ function refFromUrl(url = '') {
   m = url.match(/\/browse\/([A-Z][A-Z0-9_]+-\d+)/);
   return m ? { kind: 'issue', key: m[1] } : null;
 }
+// The data a link to a ticket, PR or GitHub issue carries, so a click opens it here and
+// Ctrl/⌘-click opens the source (web/js/30-inbox.js).
+function refData(url = '') {
+  const r = refFromUrl(url);
+  if (!r) return '';
+  return r.kind === 'issue' ? ` data-issue="${esc(r.key)}"` : ` data-${r.kind}="${esc(`${r.repo}#${r.number}`)}"`;
+}
 function askButton(url, title) {
   return refFromUrl(url) ? `<button class="ask" data-ask="${esc(url)}" data-title="${esc(title)}" title="${AGENT}: ask about this or run a skill on it" aria-label="${AGENT} on this" aria-haspopup="menu">✦</button>` : '';
 }
