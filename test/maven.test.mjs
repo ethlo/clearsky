@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { mavenServers, serverHosts, sandboxSettingsXml, mavenSandbox, withSandboxProxy, pomHosts, forgetHosts, PROXY_TOKEN_ENV } from '../lib/maven.mjs';
+import { mavenServers, serverHosts, sandboxSettingsXml, mavenSandbox, withSandboxProxy, pomHosts, forgetHosts, PROXY_TOKEN_ENV,
+  hostSettingsXml, profilesActiveHere, mergeGlobalSettings, projectSettingsPath, localRepository } from '../lib/maven.mjs';
 import { mavenSettings, mavenExports } from '../lib/vm.mjs';
 import { vmMaven } from '../bin/clearsky.mjs';
 import { srtSettings } from '../lib/sandbox.mjs';
@@ -162,4 +163,109 @@ test("the VM's Maven gets your settings with the logins, the VM's proxy and the 
   // No settings of yours: the VM still gets one, with just the proxy.
   assert.equal(vmMaven(null), null);
   assert.match(mavenSettings({ port: 1, url: 'http://' }), /^<settings>\n  <proxies>/);
+});
+
+// Settings.xml has only the login and no pom in the folder names the repository: a parent pom
+// from outside does, which Maven downloaded before (your local repository or the VMs' cache).
+test('a login whose repository is named in a parent pom from the local repository gets its host', () => {
+  forgetHosts();
+  const home = mkdtempSync(join(tmpdir(), 'm2-'));
+  mkdirSync(join(home, '.m2'));
+  writeFileSync(join(home, '.m2', 'settings.xml'), LOGIN_ONLY.replace(/\s*<localRepository>.*<\/localRepository>/, ''));
+  const repo = join(home, 'repo');
+  mkdirSync(repo);
+  writeFileSync(join(repo, 'pom.xml'), '<project><parent><groupId>com.acme</groupId><artifactId>acme-parent</artifactId><version>3</version></parent></project>');
+  const parent = join(home, '.cache', 'clearsky', 'vm', 'm2', 'com', 'acme', 'acme-parent', '3');
+  mkdirSync(parent, { recursive: true });
+  writeFileSync(join(parent, 'acme-parent-3.pom'), '<project><parent><groupId>com.acme</groupId><artifactId>acme-root</artifactId><version>1</version></parent></project>');
+  const root = join(home, '.m2', 'repository', 'com', 'acme', 'acme-root', '1');
+  mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, 'acme-root-1.pom'), `<project><properties><acme.repo>https://artifacts.acme.example</acme.repo></properties>
+    <repositories><repository><id>acme-releases</id><url>\${acme.repo}/releases</url></repository></repositories></project>`);
+  const m = mavenSandbox({ home, out: join(home, 'out'), keep: join(home, 'keep'), run: fakeRun, dirs: [repo], env: { ACME_PW: 'pw' }, global: null });
+  assert.deepEqual(m.hosts, ['artifacts.acme.example']);
+  assert.deepEqual(m.unmatched, []);
+});
+
+test("a login with no host isn't left in the copy with its password", () => {
+  forgetHosts();
+  const home = mkdtempSync(join(tmpdir(), 'm2-'));
+  mkdirSync(join(home, '.m2'));
+  writeFileSync(join(home, '.m2', 'settings.xml'), XML.replace('</servers>', '<server><id>lost</id><username>alex</username><password>other-s3cret</password></server></servers>'));
+  const m = mavenSandbox({ home, out: join(home, 'out'), keep: join(home, 'keep'), run: fakeRun, global: null });
+  assert.deepEqual(m.unmatched, ['lost']);
+  assert.ok(!readFileSync(m.settings, 'utf8').includes('other-s3cret'));
+});
+
+test('profiles switched on here by an environment variable or a file are listed as active in the copy', () => {
+  const xml = `<settings><profiles>
+    <profile><id>by-env</id><activation><property><name>env.ACME_WORK</name></property></activation><repositories><repository><id>a</id><url>https://a.example</url></repository></repositories></profile>
+    <profile><id>by-value</id><activation><property><name>env.ACME_SITE</name><value>!home</value></property></activation></profile>
+    <profile><id>by-file</id><activation><file><exists>\${user.home}/.acme</exists></file></activation></profile>
+    <profile><id>not-here</id><activation><property><name>env.CI</name></property></activation></profile>
+    <profile><id>os-rule</id><activation><os><family>unix</family></os></activation></profile>
+    <profile><id>by-default</id><activation><activeByDefault>true</activeByDefault></activation></profile>
+    <!-- <profile><id>commented</id><activation><property><name>env.ACME_WORK</name></property></activation></profile> -->
+  </profiles></settings>`;
+  const env = { ACME_WORK: '1', ACME_SITE: 'office' };
+  const exists = (f) => f === '/home/alex/.acme';
+  assert.deepEqual(profilesActiveHere(xml, { home: '/home/alex', env, exists }), ['by-env', 'by-value', 'by-file']);
+  const home = mkdtempSync(join(tmpdir(), 'm2-'));
+  mkdirSync(join(home, '.m2'));
+  writeFileSync(join(home, '.m2', 'settings.xml'), xml.replace('</profiles>', '</profiles><activeProfiles><activeProfile>by-env</activeProfile></activeProfiles>'));
+  const out = hostSettingsXml({ home, env, global: null, exists: () => false });
+  assert.equal(out.match(/<activeProfile>by-env<\/activeProfile>/g).length, 1);
+  assert.match(out, /<activeProfile>by-value<\/activeProfile>/);
+  assert.ok(!/<activeProfile>(by-file|not-here|os-rule|by-default|commented)</.test(out));
+});
+
+test("Maven's global settings go under yours, yours winning on the same id", () => {
+  const user = `<settings>
+  <mirrors><mirror><id>mine</id><mirrorOf>central</mirrorOf><url>https://mine.example</url></mirror></mirrors>
+</settings>`;
+  const global = `<settings>
+  <!-- <mirrors><mirror><id>example</id><url>https://example.invalid</url></mirror></mirrors> -->
+  <servers><server><id>acme</id><username>alex</username><password>pw</password></server></servers>
+  <mirrors><mirror><id>mine</id><url>https://global.example</url></mirror><mirror><id>acme</id><mirrorOf>*</mirrorOf><url>https://artifacts.acme.example/all</url></mirror></mirrors>
+  <profiles><profile><id>acme</id></profile></profiles>
+  <activeProfiles><activeProfile>acme</activeProfile></activeProfiles>
+</settings>`;
+  const out = mergeGlobalSettings(user, global);
+  assert.ok(out.indexOf('https://mine.example') < out.indexOf('https://artifacts.acme.example/all'));
+  assert.ok(!out.includes('global.example') && !out.includes('example.invalid'));
+  assert.equal(mavenServers(out)[0].id, 'acme');
+  assert.deepEqual(serverHosts(out, 'acme'), ['artifacts.acme.example']);
+  assert.match(out, /<profiles>\s*<profile><id>acme<\/id><\/profile>\s*<\/profiles>/);
+  assert.match(out, /<activeProfiles>\s*<activeProfile>acme<\/activeProfile>/);
+  // Found and merged by hostSettingsXml, and the login gets used.
+  forgetHosts();
+  const home = mkdtempSync(join(tmpdir(), 'm2-'));
+  mkdirSync(join(home, '.m2'));
+  writeFileSync(join(home, '.m2', 'settings.xml'), user);
+  writeFileSync(join(home, 'global.xml'), global);
+  const m = mavenSandbox({ home, out: join(home, 'out'), keep: join(home, 'keep'), run: fakeRun, global: join(home, 'global.xml') });
+  assert.deepEqual(m.hosts, ['artifacts.acme.example']);
+  assert.ok(!readFileSync(m.settings, 'utf8').includes('<password>pw<'));
+});
+
+test("a project's own settings named in .mvn/maven.config are what the copy is made from", () => {
+  const home = mkdtempSync(join(tmpdir(), 'm2-'));
+  mkdirSync(join(home, '.m2'));
+  writeFileSync(join(home, '.m2', 'settings.xml'), '<settings><mirrors><mirror><id>mine</id><url>https://mine.example</url></mirror></mirrors></settings>');
+  const repo = join(home, 'repo');
+  mkdirSync(join(repo, '.mvn'), { recursive: true });
+  writeFileSync(join(repo, '.mvn', 'maven.config'), '-B\n--settings ${maven.multiModuleProjectDirectory}/.mvn/settings.xml\n');
+  writeFileSync(join(repo, '.mvn', 'settings.xml'), '<settings><mirrors><mirror><id>project</id><url>https://project.example</url></mirror></mirrors></settings>');
+  assert.equal(projectSettingsPath(repo), join(repo, '.mvn', 'settings.xml'));
+  const out = hostSettingsXml({ home, dirs: [repo], global: null });
+  assert.ok(out.includes('project.example') && !out.includes('mine.example'));
+  writeFileSync(join(repo, '.mvn', 'maven.config'), '-s .mvn/settings.xml');
+  assert.equal(projectSettingsPath(repo), join(repo, '.mvn', 'settings.xml'));
+});
+
+test('the local repository the VM falls back on is the one your settings name', () => {
+  assert.equal(localRepository({ home: '/home/alex', xml: '' }), '/home/alex/.m2/repository');
+  assert.equal(localRepository({ home: '/home/alex', xml: '<settings><localRepository>${user.home}/m2repo</localRepository></settings>' }), '/home/alex/m2repo');
+  assert.equal(localRepository({ home: '/home/alex', env: { M2: '/data/m2' }, xml: '<settings><localRepository>${env.M2}</localRepository></settings>' }), '/data/m2');
+  assert.equal(localRepository({ home: '/home/alex', env: {}, xml: '<settings><localRepository>${env.M2}</localRepository></settings>' }), '/home/alex/.m2/repository');
 });
