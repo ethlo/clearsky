@@ -2,7 +2,7 @@
 // its PRs; the chip; the round timeline from the agent log; and PRs matched to the open list.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, stageOf, chipOf, timelineOf, prsOf, factKey, mergedAtOf } from '../lib/tasks.mjs';
+import { STAGES, stageOf, chipOf, timelineOf, prsOf, factKey, mergedAtOf, knownOf } from '../lib/tasks.mjs';
 
 const rec = (o) => ({ round: 1, limit: 3, changeId: 'abc', status: 'done', ...o });
 
@@ -146,4 +146,24 @@ test('a chat is a talk unless it was started on a ticket or PR, or you made it a
   assert.equal(kindOf({ refs: ['gh:acme/app#7'] }), 'task');
   assert.equal(kindOf({ explicit: 'task' }), 'task');
   assert.equal(kindOf({ explicit: 'talk', refs: ['issue:PAY-1'] }), 'talk', 'your choice wins');
+});
+
+test('a task\'s PRs are its own: started on, pushed, kept; not ones it only commented on or reviewed', () => {
+  const mapped = { nodes: [{ kind: 'repo', key: 'acme/app', first: '2026-12-01T10:10:00.000Z', prs: [7, 9], ownPrs: [9], branches: ['feat'] }] };
+  const known = knownOf({ mapped, refs: ['pr:acme/app#3', 'issue:PAY-1'], stored: ['acme/app#12', 'acme/app#3'] });
+  assert.deepEqual(known.map(factKey), ['acme/app#3', 'acme/app#12', 'acme/app#9', 'acme/app@feat@2026-12-01T10:00:00.000Z']);
+  // #7 was only commented on or reviewed: not there. The ticket isn't asked when a PR is known.
+  assert.ok(!known.some((k) => k.number === 7 || k.ticket));
+});
+
+test('a task started on a ticket, with no PR of its own known, takes your PRs for the ticket', () => {
+  const known = knownOf({ refs: ['issue:PAY-1'] });
+  assert.deepEqual(known, [{ ticket: 'PAY-1' }]);
+  assert.deepEqual(prsOf(known, []), []); // not asked yet: nothing shown
+  const facts = new Map([['ticket:PAY-1', { state: 'list', prs: [{ repo: 'acme/app', number: 4, state: 'merged', url: 'u', mergedAt: '2026-12-02T09:00:00Z' }] }]]);
+  assert.equal(stageOf({ status: 'closed', prs: prsOf(known, [], { facts }) }), 'merged');
+  // An open one takes the live facts from your open PRs.
+  const open = [{ repo: 'acme/app', number: 5, branch: 'x', draft: false, ci: 'PENDING', url: 'u5' }];
+  const f2 = new Map([['ticket:PAY-1', { state: 'list', prs: [{ repo: 'acme/app', number: 5, state: 'open' }] }]]);
+  assert.equal(stageOf({ status: 'waiting', prs: prsOf(known, open, { facts: f2 }) }), 'ci');
 });

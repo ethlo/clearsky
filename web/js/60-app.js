@@ -138,7 +138,7 @@ setInterval(loadLinks, 30_000);
 
 const bytes = (n) => (n == null ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} kB` : `${(n / 1048576).toFixed(1)} MB`);
 // Plain text from the source, with its web addresses made clickable.
-const linkText = (t) => esc(t).replace(/https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)]/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+const linkText = (t) => esc(t).replace(/https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)]/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer"${refData(u)}>${u}</a>`);
 
 // Read marks for sources that can't be told (school): kept by Clearsky, per item, until
 // something new arrives on it. Opening an item marks it read.

@@ -191,7 +191,7 @@ async function renderNotes() {
   const log = [...(d.log || [])].reverse();
   el.innerHTML = log.length ? `<ul class="notes">${log.map((n) => `<li>
       <span class="when" title="${esc(new Date(n.at).toLocaleString())}">${esc(ago(n.at))}</span>
-      <span class="what">${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title || n.key)}</a>` : esc(n.title || n.key)}
+      <span class="what">${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener"${refData(n.url)}>${esc(n.title || n.key)}</a>` : esc(n.title || n.key)}
         ${n.body ? `<small>${esc(n.body.split('\n')[0])}</small>` : ''}</span>
       <span class="kind">${esc(NOTE_KIND[n.kind] || n.kind || '')}${n.quiet ? ' · quiet hours, no banner' : ''}</span></li>`).join('')}</ul>`
     : '<div class="empty">Nothing yet. New review requests, PRs that turn your move, and mentions show up here.</div>';
@@ -237,7 +237,7 @@ function foldActs(acts) {
 function mapNode(n, jira) {
   const [ico, kind] = MAP_KIND[n.kind] || ['tool', n.kind];
   const href = n.kind === 'repo' ? `https://github.com/${n.key}` : n.kind === 'ticket' && jira ? `${jira.replace(/\/$/, '')}/browse/${n.key}` : null;
-  const name = href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(n.key)}</a>` : esc(n.key);
+  const name = href ? `<a href="${esc(href)}" target="_blank" rel="noopener"${n.kind === 'ticket' ? ` data-issue="${esc(n.key)}"` : ''}>${esc(n.key)}</a>` : esc(n.key);
   const extra = [n.branches?.length && `branches: ${n.branches.join(', ')}`, n.prs?.length && `PRs: ${n.prs.map((x) => `#${x}`).join(', ')}`].filter(Boolean).join(' · ');
   const acts = foldActs(n.acts);
   return `<li class="mn${n.scope ? ' scope' : ''}"><span class="mi">${icon(ico, 14)}</span><div><b>${name}</b> <small>${esc(kind)}${n.scope && !acts.length ? ' · started on, nothing done yet' : n.scope ? ' · started on' : n.first ? ` · from ${esc(ago(n.first))}` : ''}${extra ? ` · ${esc(extra)}` : ''}</small>

@@ -177,7 +177,7 @@ function verBody(d, v) {
       <label class="ver-hide"><input type="checkbox" id="ver-hide-done"${f.hideDone ? ' checked' : ''}> Hide done</label>
       ${anyFilter ? '<button type="button" class="chip" id="ver-clear">Clear filters</button>' : ''}</div>
     <div class="ver-tw"><table class="ver-tbl"><thead><tr><th>Key</th><th>Summary</th><th class="ver-ty">Type</th><th class="ver-pr">Priority</th><th>Assignee</th><th>Status</th></tr></thead><tbody>
-      ${shown.map((i) => `<tr><td class="ver-k"><a href="${esc(i.url || '#')}" target="_blank" rel="noopener"${gh ? '' : ` data-issue="${esc(i.key)}"`}>${esc(gh ? `#${i.key.split('#')[1]}` : i.key)}</a></td>
+      ${shown.map((i) => `<tr><td class="ver-k"><a href="${esc(i.url || '#')}" target="_blank" rel="noopener"${gh ? ` data-gh="${esc(i.key)}"` : ` data-issue="${esc(i.key)}"`}>${esc(gh ? `#${i.key.split('#')[1]}` : i.key)}</a></td>
         <td class="ver-s">${esc(i.summary)}</td><td class="ver-ty">${esc(i.type || '')}</td><td class="ver-pr">${esc(i.priority || '')}</td>
         <td class="ver-a${i.assignee ? '' : ' none'}">${esc(i.assignee || 'Unassigned')}</td><td><span class="ver-pill c-${esc(i.statusCategory || 'new')}">${esc(i.status)}</span></td></tr>`).join('')
         || `<tr><td colspan="6" class="empty">Nothing matches these filters.</td></tr>`}</tbody></table></div>

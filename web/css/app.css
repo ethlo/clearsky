@@ -1459,7 +1459,8 @@ button.stage-chip:hover { border-color: var(--accent); color: var(--text); }
 .bd-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--line); transform: translateY(-1px); }
 .bd-card.s-working .bd-dot { background: var(--green); } .bd-card.s-needs-you .bd-dot { background: var(--amber); } .bd-card.s-waiting .bd-dot, .bd-card.s-background .bd-dot { background: var(--accent); }
 .bd-m { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.bd-key { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+.bd-key { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); text-decoration: none; }
+.bd-key:hover, .bd-key:focus-visible { color: var(--accent, inherit); text-decoration: underline; }
 .bd-f { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11.5px; }
 .bd-f span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-card .stage-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
