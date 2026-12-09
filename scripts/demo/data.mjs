@@ -211,22 +211,22 @@ export function vms(now = Date.now()) {
 const ready = (round = 1) => ({ round, limit: 3, verdict: 'ready', status: 'done', changeId: `r${round}e7d6c5b4a`, findings: 0 });
 const openPr = (repo, number, o = {}) => ({ repo, number, url: `https://github.com/${repo}/pull/${number}`, state: 'open', draft: false, ci: 'SUCCESS', pendingReviewers: [], approvals: [], changesRequested: [], ...o });
 const DEMO_TASKS = [
-  { id: 'demo-pay412-refunds', title: 'PAY-412: Partial refunds', status: 'working', repo: 'acme/payments-api', ticket: 'PAY-412', age: 0.2,
+  { id: 'demo-pay412-refunds', jira: 'In Progress', title: 'PAY-412: Partial refunds', status: 'working', repo: 'acme/payments-api', ticket: 'PAY-412', age: 0.2,
     review: { round: 2, limit: 3, verdict: 'fix_first', status: 'done', changeId: 'a1b2c3d4e5', findings: 2 } },
-  { id: 'demo-web1311-cart', title: 'WEB-1311: Cart badge count', status: 'waiting', repo: 'acme/web-shop', ticket: 'WEB-1311', age: 0.4, review: ready() },
-  { id: 'demo-pay415-webhooks', title: 'PAY-415: Webhook retry', status: 'waiting', repo: 'acme/payments-api', ticket: 'PAY-415', age: 1.1,
+  { id: 'demo-web1311-cart', jira: 'In Progress', title: 'WEB-1311: Cart badge count', status: 'waiting', repo: 'acme/web-shop', ticket: 'WEB-1311', age: 0.4, review: ready() },
+  { id: 'demo-pay415-webhooks', jira: 'In Progress', title: 'PAY-415: Webhook retry', status: 'waiting', repo: 'acme/payments-api', ticket: 'PAY-415', age: 1.1,
     review: { round: 3, limit: 3, verdict: 'fix_first', status: 'done', changeId: '5a6b7c8d9e', findings: 1, limitAt: '5a6b7c8d9e' } },
-  { id: 'demo-ops77-alerts', title: 'OPS-77: Alert on refund backlog', status: 'waiting', repo: 'acme/ops-dashboards', ticket: 'OPS-77', age: 3, review: ready(),
+  { id: 'demo-ops77-alerts', jira: 'Code Review', title: 'OPS-77: Alert on refund backlog', status: 'waiting', repo: 'acme/ops-dashboards', ticket: 'OPS-77', age: 3, review: ready(),
     prs: [openPr('acme/ops-dashboards', 214, { ci: 'PENDING', pendingReviewers: ['sam'] })] },
-  { id: 'demo-web1318-search', title: 'WEB-1318: Search suggestions', status: 'working', repo: 'acme/web-shop', ticket: 'WEB-1318', age: 0.1, agent: 'claude', check: { state: 'running' } },
-  { id: 'demo-pay420-ledger', title: 'PAY-420: Ledger export to CSV', status: 'working', repo: 'acme/payments-api', ticket: 'PAY-420', age: 0.05,
+  { id: 'demo-web1318-search', jira: 'In Progress', title: 'WEB-1318: Search suggestions', status: 'working', repo: 'acme/web-shop', ticket: 'WEB-1318', age: 0.1, agent: 'claude', check: { state: 'running' } },
+  { id: 'demo-pay420-ledger', jira: 'In Progress', title: 'PAY-420: Ledger export to CSV', status: 'working', repo: 'acme/payments-api', ticket: 'PAY-420', age: 0.05,
     review: { round: 1, limit: 3, verdict: null, status: 'running', changeId: 'c0ffee1234', findings: null } },
-  { id: 'demo-web1302-a11y', title: 'WEB-1302: Checkout form labels', status: 'needs-you', repo: 'acme/web-shop', ticket: 'WEB-1302', age: 0.3, agent: 'claude' },
-  { id: 'demo-pay399-fx', title: 'PAY-399: FX rate cache', status: 'waiting', repo: 'acme/payments-api', ticket: 'PAY-399', age: 6, review: ready(2),
+  { id: 'demo-web1302-a11y', jira: 'To Do', title: 'WEB-1302: Checkout form labels', status: 'needs-you', repo: 'acme/web-shop', ticket: 'WEB-1302', age: 0.3, agent: 'claude' },
+  { id: 'demo-pay399-fx', jira: 'In Progress', title: 'PAY-399: FX rate cache', status: 'waiting', repo: 'acme/payments-api', ticket: 'PAY-399', age: 6, review: ready(2),
     prs: [openPr('acme/payments-api', 491, { draft: true, ci: null })] },
-  { id: 'demo-ops71-dash', title: 'OPS-71: Payments latency panel', status: 'waiting', repo: 'acme/ops-dashboards', ticket: 'OPS-71', age: 20, review: ready(),
+  { id: 'demo-ops71-dash', jira: 'Code Review', title: 'OPS-71: Payments latency panel', status: 'waiting', repo: 'acme/ops-dashboards', ticket: 'OPS-71', age: 20, review: ready(),
     prs: [openPr('acme/ops-dashboards', 209, { ci: 'FAILURE' })] },
-  { id: 'demo-web1290-promo', title: 'WEB-1290: Promo code banner', status: 'closed', repo: 'acme/web-shop', ticket: 'WEB-1290', age: 30, review: ready(),
+  { id: 'demo-web1290-promo', jira: 'Done', title: 'WEB-1290: Promo code banner', status: 'closed', repo: 'acme/web-shop', ticket: 'WEB-1290', age: 30, review: ready(),
     prs: [{ repo: 'acme/web-shop', number: 1299, url: 'https://github.com/acme/web-shop/pull/1299', state: 'merged', mergedAt: ago(28) }] },
   { id: 'demo-sched-deps', title: 'Weekly: bump dependencies', status: 'waiting', repo: 'acme/payments-api', ticket: null, age: 9, origin: 'schedule', review: ready(),
     prs: [openPr('acme/payments-api', 495, { approvals: ['sam'] })] },
@@ -241,19 +241,24 @@ const demoTimeline = (id) => (id !== 'demo-pay412-refunds' ? [] : [
   { at: ago(0.6), kind: 'review', round: 2, change: 'a1b2c3d4', auto: true, verdict: 'fix_first', findings: 2, reviewers: [{ role: 'acceptance', model: null, verdict: 'ready' }, { role: 'code', model: null, verdict: 'fix_first' }] },
 ]);
 const demoMoved = new Map(); // id -> the stage you moved it to, while the demo runs
+const demoStatus = new Map(); // id -> the ticket status you moved it to
+const DEMO_STATUSES = [['To Do', 'new'], ['In Progress', 'indeterminate'], ['Blocked', 'indeterminate'], ['Code Review', 'indeterminate'], ['Done', 'done']];
+const demoStatuses = () => Object.fromEntries(['PAY', 'WEB', 'OPS'].map((p) => [p, DEMO_STATUSES.map(([name, category]) => ({ name, category }))]));
 async function demoTask(d) {
-  const { stageOf, chipOf, mergedAtOf } = await import('../../lib/tasks.mjs');
+  const { stageOf, chipOf, mergedAtOf, phaseOf } = await import('../../lib/tasks.mjs');
   const t = { status: d.status, review: d.review || null, check: d.check || null, prs: d.prs || [] };
   const stage = demoMoved.get(d.id) || stageOf(t);
+  const status = demoStatus.get(d.id) || d.jira || null;
+  const ticket = status ? { tracker: 'jira', status, category: DEMO_STATUSES.find(([n]) => n === status)?.[1] } : null;
   return { id: d.id, title: d.title, status: d.status, updatedAt: ago(d.age || 0.5), cwd: `~/dev/${d.repo}`, agent: d.agent || 'copilot', stage, chip: chipOf(t, stage), repo: d.repo, ticket: d.ticket, prs: t.prs, mergedAt: mergedAtOf(t.prs),
+    phase: phaseOf({ ticket, prs: t.prs }), ticketRef: d.ticket ? `issue:${d.ticket}` : null, ticketStatus: status,
     origin: d.origin || 'here', review: d.review ? { ...d.review, change: d.review.changeId.slice(0, 8), atLimit: !!d.review.limitAt } : null, check: t.check };
 }
 export async function tasks() {
-  const { STAGES } = await import('../../lib/tasks.mjs');
-  const { MOVES } = await import('../../lib/tasks.mjs');
+  const { STAGES, MOVES, PHASES } = await import('../../lib/tasks.mjs');
   const talks = [{ id: 'demo-talk-cache', title: 'How does the FX cache expire?', updatedAt: ago(2), status: 'waiting', cwd: '~/dev/acme/payments-api' },
     { id: 'demo-talk-oncall', title: 'Summarise last night\'s alerts', updatedAt: ago(20), status: 'closed', cwd: '~/dev/acme/ops-dashboards' }];
-  return { tasks: await Promise.all(DEMO_TASKS.map(demoTask)), talks, stages: STAGES, moves: MOVES };
+  return { tasks: await Promise.all(DEMO_TASKS.map(demoTask)), talks, stages: STAGES, moves: MOVES, phases: PHASES, statuses: demoStatuses(), tracker: 'jira' };
 }
 // A move on the board in the demo: checked with the real table, then just shown.
 export async function move(id, { from, to }) {
@@ -263,6 +268,17 @@ export async function move(id, { from, to }) {
   if (!m.ok) return { ok: false, code: 400, error: m.why };
   if (to !== 'stop') demoMoved.set(id, to);
   return { ok: true, text: `Moved (demo: nothing really ran).` };
+}
+// A ticket move in the demo: the real checks and status pick, then just shown.
+export async function moveTicket(id, { phase, status }) {
+  const { phaseMoveOf, statusFor } = await import('../../lib/tasks.mjs');
+  const d = DEMO_TASKS.find((x) => x.id === id);
+  if (!d) return { ok: false, code: 404, error: 'no such task' };
+  const t = await demoTask(d);
+  if (phase) { const m = phaseMoveOf(t, phase); if (!m.ok) return { ok: false, code: 400, error: m.why }; }
+  const name = status || statusFor(phase, demoStatuses()[d.ticket?.split('-')[0]] || []);
+  demoStatus.set(id, name);
+  return { ok: true, text: `${d.ticket} moved to ${name} (demo: Jira wasn't touched).` };
 }
 export async function task(id) {
   const d = DEMO_TASKS.find((x) => x.id === id);

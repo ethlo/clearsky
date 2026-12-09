@@ -167,3 +167,26 @@ test('a task started on a ticket, with no PR of its own known, takes your PRs fo
   const f2 = new Map([['ticket:PAY-1', { state: 'list', prs: [{ repo: 'acme/app', number: 5, state: 'open' }] }]]);
   assert.equal(stageOf({ status: 'waiting', prs: prsOf(known, open, { facts: f2 }) }), 'ci');
 });
+
+test('the board column follows the ticket, else the PR', async () => {
+  const { phaseOf, phaseOfStatus, statusFor, phaseMoveOf, learnStatuses } = await import('../lib/tasks.mjs');
+  assert.equal(phaseOf({ ticket: { tracker: 'jira', status: 'To Do', category: 'new' }, prs: [{ state: 'open' }] }), 'todo');
+  assert.equal(phaseOf({ ticket: { tracker: 'jira', status: 'Code Review', category: 'indeterminate' } }), 'review');
+  assert.equal(phaseOf({ ticket: { tracker: 'jira', status: 'Blocked', category: 'indeterminate' } }), 'progress');
+  assert.equal(phaseOf({ ticket: { tracker: 'jira', status: 'Closed', category: 'done' } }), 'done');
+  assert.equal(phaseOf({ ticket: { tracker: 'github', state: 'closed' } }), 'done');
+  assert.equal(phaseOf({ ticket: { tracker: 'github', state: 'open' }, prs: [{ state: 'open', draft: false }] }), 'review');
+  assert.equal(phaseOf({ prs: [{ state: 'open', draft: true }] }), 'progress');
+  assert.equal(phaseOf({ prs: [{ state: 'merged' }] }), 'done');
+  assert.equal(phaseOf({}), 'progress');
+  assert.equal(phaseOfStatus({ name: 'x', category: null }), null);
+  const known = [{ name: 'Backlog', category: 'new' }, { name: 'Doing', category: 'indeterminate' }, { name: 'Peer Review', category: 'indeterminate' }, { name: 'Resolved', category: 'done' }];
+  assert.deepEqual(['todo', 'progress', 'review', 'done'].map((p) => statusFor(p, known)), ['Backlog', 'Doing', 'Peer Review', 'Resolved']);
+  assert.equal(statusFor('progress', []), 'In Progress');
+  assert.equal(statusFor('done', [{ name: 'Done', category: 'done' }, { name: 'Won\'t do', category: 'done' }]), 'Done');
+  assert.equal(phaseMoveOf({ phase: 'progress' }, 'done').ok, false);
+  assert.equal(phaseMoveOf({ phase: 'progress', ticketRef: 'gh:acme/app#3' }, 'review').ok, false);
+  assert.equal(phaseMoveOf({ phase: 'progress', ticketRef: 'issue:PAY-1' }, 'review').ok, true);
+  const st = learnStatuses([{ key: 'PAY-1', status: 'Done', statusCategory: 'done' }, { key: 'PAY-2', status: 'To Do', statusCategory: 'new' }]);
+  assert.deepEqual(st.PAY.map((s) => s.name), ['To Do', 'Done']);
+});

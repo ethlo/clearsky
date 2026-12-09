@@ -60,7 +60,7 @@ async function openTask(id) {
     const d = await getJson(`/api/tasks/${encodeURIComponent(id)}`), t = d.task;
     $('#tk-name').textContent = t.title;
     const prs = (t.prs || []).map((p) => `<a href="${esc(p.url || '#')}" target="_blank" rel="noopener" data-pr="${esc(`${p.repo}#${p.number}`)}">${esc(p.repo)}#${esc(p.number)}</a> <small>${p.state === 'open' ? `${p.draft ? 'draft' : 'open'}${p.ci ? `, CI ${esc(p.ci.toLowerCase())}` : ''}` : esc(p.state)}</small>`).join(' · ');
-    const facts = [t.repo && esc(t.repo), t.ticket && `<a href="${esc(itemForKey(`issue:${t.ticket}`)?.url || '#')}" target="_blank" rel="noopener" data-issue="${esc(t.ticket)}">${esc(t.ticket)}</a>`, t.review?.change && `reviewed change ${esc(t.review.change)}`].filter(Boolean).join(' · ');
+    const facts = [t.repo && esc(t.repo), t.ticket && `<a href="${esc(itemForKey(t.ticketRef)?.url || '#')}" target="_blank" rel="noopener" ${t.ticketRef?.startsWith('gh:') ? `data-gh="${esc(t.ticket)}"` : `data-issue="${esc(t.ticket)}"`}>${esc(t.ticket)}</a>${t.ticketStatus ? ` (${esc(t.ticketStatus)})` : ''}`, t.review?.change && `reviewed change ${esc(t.review.change)}`].filter(Boolean).join(' · ');
     $('#tk-body').innerHTML = `<div class="tk-top"><span class="stage-chip t-${esc(t.chip.tone || 'none')}"><i></i>${esc(t.chip.text)}</span><span class="tk-facts">${facts}</span><span class="spacer"></span><button type="button" class="icon-btn small" data-tk-open>Open the chat</button></div>
       ${taskDiagram(d.stages, t)}
       ${prs ? `<p class="tk-prs">PRs: ${prs}</p>` : ''}
