@@ -1,13 +1,16 @@
-<!-- title: Clearsky: what needs you at work, on one local page | One local page for reviews, your PRs, tickets, mentions, meetings and stand-up, with a sandboxed coding agent next to it. Use Jira, GitHub Issues or no tracker, and GitHub Copilot or Claude Code. Runs on your machine with your own logins. -->
+<!-- title: Clearsky: what needs you at work, on one local page | One local page for reviews, your PRs, tickets, mentions, meetings and stand-up, with a sandboxed coding agent next to it. Try it in one command with made-up data. Use Jira, GitHub Issues or no tracker, and GitHub Copilot or Claude Code. Runs on your machine with your own logins. -->
 <section class="hero">
   <span class="eyebrow">Free and open source · Linux, macOS, Windows</span>
   <h1>What needs you at work, <em>on one local page</em></h1>
-  <p class="lead">Reviews, your PRs, your tickets, mentions, today's meetings and a stand-up summary, with a coding agent next to it that runs in a sandbox. Bring the tools you already use: Jira, GitHub Issues or no tracker at all, and GitHub Copilot or Claude Code. On your own machine, with your own logins, and no tokens.</p>
-  <div class="cta">
-    <a class="btn primary" href="getting-started.html">Get started</a>
-    <a class="btn ghost" href="#try">Try it with demo data</a>
+  <p class="lead">Reviews, your PRs, tickets, mentions, meetings and your stand-up, with a coding agent next to it that runs in a sandbox. On your own machine, with the logins you already have.</p>
+  <div class="try">
+    <div class="try-box"><span class="prompt">$</span><code id="try-cmd">npx github:ethlo/clearsky try</code><button type="button" class="copy" data-copy="try-cmd" aria-label="Copy the command">Copy</button></div>
+    <p class="try-note">One command, nothing to install or log in to. It opens with a made-up company and goes away when you press Ctrl+C. Needs <a href="https://nodejs.org">Node 22</a>.</p>
   </div>
-  <div class="cmd"><b>clearsky try</b> &nbsp;·&nbsp; no logins, nothing of yours</div>
+  <div class="cta">
+    <a class="btn primary" href="getting-started.html">Use it for real</a>
+    <a class="btn ghost" href="#tour">See what's inside</a>
+  </div>
   <div class="shot">
     <picture>
       <source srcset="img/work-dark.webp" media="(prefers-color-scheme: dark)">
@@ -17,6 +20,31 @@
 </section>
 
 <section class="section alt">
+  <div class="in">
+    <h2 class="center">Start small. Add the rest when you want it.</h2>
+    <p class="sub center" style="margin-bottom:36px">There's no big setup day. Each step is useful on its own, and you can stop at any of them.</p>
+    <ol class="ladder">
+      <li>
+        <span class="when">1 minute</span>
+        <h3>Look around</h3>
+        <p>Run the command above. Click through a made-up company's PRs, tickets, stand-up, agent chats and task board. Nothing of yours is read.</p>
+      </li>
+      <li>
+        <span class="when">5 minutes</span>
+        <h3>Use it for real</h3>
+        <p>Install, start it, and log in to GitHub with a button. Your reviews, PRs and mentions show up. That's the whole setup.</p>
+      </li>
+      <li>
+        <span class="when">Whenever you like</span>
+        <h3>Add what you use</h3>
+        <p>Your tracker, a coding agent, your calendar, Slack, a team setup. Each one is a button on the welcome page or in Settings, and all of them are optional.</p>
+      </li>
+    </ol>
+    <p class="center" style="margin-top:28px"><a href="getting-started.html">The getting started guide →</a></p>
+  </div>
+</section>
+
+<section class="section">
   <div class="in">
     <div class="pillars">
       <div class="card">
@@ -38,7 +66,107 @@
   </div>
 </section>
 
-<section class="section" id="tools">
+<section class="section alt" id="tour">
+  <div class="in">
+    <div class="feature">
+      <div class="text">
+        <div class="tag">Work</div>
+        <h3>Every review, PR, ticket and mention in one list</h3>
+        <p>GitHub, your tracker and plugins such as Slack in one place, grouped by what each one needs from you. Each row says the next step: review it, read the new commits, fix the failing checks, reply.</p>
+        <ul>
+          <li>Bots don't count as reviewers, and threads you answered last aren't yours</li>
+          <li>Knows which code in your PRs you haven't read yourself</li>
+          <li><kbd>J</kbd> <kbd>K</kbd> to move, <kbd>E</kbd> done, <kbd>H</kbd> snooze, <kbd>Ctrl</kbd> <kbd>K</kbd> to find anything</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="img/item.webp" width="1200" height="692" loading="lazy" alt="A pull request opened in Clearsky with its details, checks and agent chats"></div>
+    </div>
+
+    <div class="feature flip">
+      <div class="text">
+        <div class="tag">Agent chat</div>
+        <h3>A coding agent on any PR or ticket</h3>
+        <p>Start a chat from any row. It opens in a worktree of its own with the PR or ticket attached, shows its plan as a checklist while it works, and runs long builds in the background, so you can get on with something else.</p>
+        <ul>
+          <li>Background jobs that wake the chat when they're done</li>
+          <li>Paste a screenshot straight into the chat box</li>
+          <li>Writes comments and PR descriptions the way you do</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="img/copilot.webp" width="1200" height="920" loading="lazy" alt="An agent chat fixing review feedback: it ran tests in a VM, reviewed its own change and pushed"></div>
+    </div>
+
+    <div class="feature wide">
+      <div class="text">
+        <div class="tag">Tasks <span class="new">New</span></div>
+        <h3>Nothing reaches a PR without a review</h3>
+        <p>When a chat says it's done, two fresh reviewers look at the change: one against the ticket, one at the code. "Fix first" sends the findings back, up to three rounds, and then it's over to you. The board shows every task and where it stands.</p>
+        <ul>
+          <li>A column per stage, from Working to Merged</li>
+          <li>One button for the obvious next step: Review again, Answer, Send back</li>
+          <li>A repo can add its own review rules</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="img/tasks.webp" width="1664" height="600" loading="lazy" alt="The Tasks board: agent tasks in columns for Checks, Review, Fix, Ready, Needs you, PR opened and CI"></div>
+    </div>
+
+    <div class="feature flip">
+      <div class="text">
+        <div class="tag">Review <span class="new">New</span></div>
+        <h3>Read the whole change, comment on any line</h3>
+        <p>One pane with everything the chat changed, file by file. Click a line number to leave a comment, and they all go back to the agent as one message. Changed your mind about a turn? <strong>Rewind</strong> puts the files back to before that message.</p>
+      </div>
+      <div class="frame"><img src="img/review.webp" width="1200" height="590" loading="lazy" alt="The review pane: a diff of two files with a comment on one line, ready to send to the chat"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <div class="tag">Build VMs <span class="new">New</span></div>
+        <h3>Docker and Testcontainers, in a throwaway VM</h3>
+        <p>Builds that need Docker run in a small VM of the chat's own, behind the same sandbox doors, with no sudo. Chats wait in line for one, and you see each VM's CPU, memory and containers. A server the build starts gets an <strong>Open</strong> button that brings it to your browser.</p>
+        <p class="small">Optional, on Linux and Windows (WSL2) with QEMU and KVM.</p>
+      </div>
+      <div class="frame"><img src="img/vms.webp" width="1100" height="900" loading="lazy" alt="The VMs page: two chats waiting in line, one VM building with its containers, CPU, memory and servers listening"></div>
+    </div>
+
+    <h3 class="tiles-title">And a lot of small things that just work</h3>
+    <div class="tiles">
+      <div class="tile"><b>Stand-up, already written</b><span>Yesterday, today and blockers from what you actually did, ready to paste.</span></div>
+      <div class="tile"><b>Now / Next</b><span>Your next meeting, how long you're free, and work that fits the gap.</span></div>
+      <div class="tile"><b>Schedules</b><span>A chat that starts by itself, such as a morning check of CI on your PRs.</span></div>
+      <div class="tile"><b>Phone push</b><span>A ping on your phone when a chat has waited a minute for your OK.</span></div>
+      <div class="tile"><b>Hand-offs</b><span>New work a chat finds gets a ticket and a chat of its own, with notes.</span></div>
+      <div class="tile"><b>Markdown viewer</b><span>Docs a chat writes open as pages, with links between them.</span></div>
+      <div class="tile"><b>Memory you approve</b><span>The agent suggests notes; only your Save keeps them.</span></div>
+      <div class="tile"><b>Hooks</b><span>Run your formatter after edits, or a check before it says done.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="in sandbox">
+    <div>
+      <h2>A sandbox that asks before anything leaves</h2>
+      <p class="sub">Clearsky doesn't try to judge shell commands. Your agent runs in a sandbox that keeps it to your folders and allowed hosts, and a few doors lead out. Your GitHub login never enters it.</p>
+      <div class="doors">
+        <div class="door"><span class="k go">reads</span><div><b>Reading goes through</b><span>Fetching, browsing PRs and tickets, reading code and logs.</span></div></div>
+        <div class="door"><span class="k ask">asks</span><div><b>Pushes and GitHub writes</b><span>However the command was written: the proxy sees the request.</span></div></div>
+        <div class="door"><span class="k ask">asks</span><div><b>Ticket changes and new hosts</b><span>In Jira and GitHub alike, and for any host not on the list.</span></div></div>
+        <div class="door"><span class="k ask">asks</span><div><b>Anything outside</b><span><code>outside &lt;cmd&gt;</code> for what can't run in the sandbox.</span></div></div>
+      </div>
+      <p style="margin-top:24px"><a href="docs/architecture.html">How Clearsky works →</a></p>
+    </div>
+    <div class="hostcard" aria-label="Example of a card asking to reach a host">
+      <div class="hc-head"><span class="hc-time">09:33</span><b>Reach a host outside the sandbox</b></div>
+      <code class="hc-host">docs.example.org (https)</code>
+      <span class="hc-who">From the agent's step: fetching docs.example.org/guide</span>
+      <span class="hc-why">Not on the sandbox's host list. Once allowed, each request there shows in this chat; sending data asks again.</span>
+      <div class="hc-btns"><span class="b dark">Allow</span><span class="b dark">Allow in this chat</span><span class="b dark">Always allow</span><span class="b">Deny</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="section alt" id="tools">
   <div class="in">
     <h2>Works with what you already use</h2>
     <p class="sub">Clearsky doesn't pick your tools for you. Choose on the welcome page or in Settings, change your mind any time, and let a team pack set it for everyone.</p>
@@ -65,69 +193,13 @@
   </div>
 </section>
 
-<section class="section alt">
-  <div class="in">
-    <div class="feature">
-      <div class="text">
-        <div class="tag">Work</div>
-        <h3>Every review, PR, ticket and mention in one list</h3>
-        <p>GitHub, your tracker and plugins such as Slack in one place, grouped by what each one needs from you. Each row says the next step: review it, read the new commits, fix the failing checks, reply.</p>
-        <ul>
-          <li>Bots don't count as reviewers, and threads you answered last aren't yours</li>
-          <li>Knows which code in your PRs you haven't read yourself</li>
-          <li><kbd>J</kbd> <kbd>K</kbd> to move, <kbd>E</kbd> done, <kbd>H</kbd> snooze, <kbd>Ctrl</kbd> <kbd>K</kbd> to find anything</li>
-        </ul>
-      </div>
-      <div class="frame"><img src="img/item.webp" width="1200" height="692" loading="lazy" alt="A pull request opened in Clearsky with its details, checks and agent chats"></div>
-    </div>
-
-    <div class="feature flip">
-      <div class="text">
-        <div class="tag">Agent chat</div>
-        <h3>A coding agent on any PR or ticket</h3>
-        <p>Start a chat from any row and it opens in the right clone or worktree, with the PR or ticket attached. It can run long builds in the background, have a fresh reviewer look at its change before it opens a PR, and keep notes you approve.</p>
-        <ul>
-          <li>Background jobs that wake the chat when they're done</li>
-          <li>A self-review against the ticket before the PR</li>
-          <li>Writes comments and PR descriptions the way you do</li>
-        </ul>
-      </div>
-      <div class="frame"><img src="img/copilot.webp" width="1200" height="920" loading="lazy" alt="An agent chat fixing review feedback: it ran tests in a VM, reviewed its own change and pushed"></div>
-    </div>
-
-    <div class="feature">
-      <div class="text">
-        <div class="tag">Stand-up</div>
-        <h3>Your stand-up, already written</h3>
-        <p>Yesterday, today and blockers from what you actually did: PRs opened and reviewed, tickets moved, what your agent did for you. Copy it wherever your team posts it, or let the agent tidy it up.</p>
-        <p>Next to it, <strong>Now / Next</strong> shows your next meeting, how long you're free, and work that fits the gap.</p>
-      </div>
-      <div class="frame"><img src="img/standup.webp" width="1200" height="938" loading="lazy" alt="The stand-up page with Yesterday, Today and Blockers filled in"></div>
-    </div>
-  </div>
-</section>
-
 <section class="section">
   <div class="in">
-    <h2>A sandbox that asks before anything leaves</h2>
-    <p class="sub">Clearsky doesn't try to judge shell commands. Your agent runs inside a sandbox that keeps it to your folders and allowed hosts, and a few doors lead out. Your GitHub login never enters the sandbox.</p>
-    <div class="doors">
-      <div class="door"><span class="k go">reads</span><div><b>Reading goes through</b><span>Fetching, browsing PRs and tickets, reading code and logs.</span></div></div>
-      <div class="door"><span class="k ask">asks</span><div><b>A push or a GitHub write waits</b><span>However the command was written: the proxy sees the request, and you click Allow.</span></div></div>
-      <div class="door"><span class="k ask">asks</span><div><b>Ticket changes and new hosts</b><span>Reads run at once. Moving a ticket, a comment or an unknown host asks first, in Jira and GitHub alike.</span></div></div>
-      <div class="door"><span class="k ask">asks</span><div><b>Anything outside</b><span><code>outside &lt;cmd&gt;</code> for what can't run in the sandbox, such as tests that start Docker.</span></div></div>
-    </div>
-    <p style="margin-top:24px"><a href="docs/architecture.html">How Clearsky works →</a></p>
-  </div>
-</section>
-
-<section class="section alt">
-  <div class="in">
-    <div class="feature">
+    <div class="feature flip">
       <div class="text">
         <div class="tag">Plugins and teams</div>
-        <h3>Add what else you use. Share a setup with your team.</h3>
-        <p>Slack, Confluence, Grafana and school messages are plugins, each running in a sandbox of its own that reaches only the hosts it lists. You see what a plugin reaches before any of its code runs.</p>
+        <h3>Share a setup with your team</h3>
+        <p>Plugins run in a sandbox of their own that reaches only the hosts they list, and you see what a plugin reaches before any of its code runs.</p>
         <p>A <strong>team pack</strong> is a small repo your team owns: organizations, stand-up time, links, skills and pinned plugins. Colleagues join with one command, and company details never go into Clearsky itself.</p>
         <p><a href="docs/plugins.html">Plugins</a> · <a href="docs/team-pack.html">Team packs</a></p>
       </div>
@@ -136,18 +208,27 @@
   </div>
 </section>
 
-<section class="section" id="try">
+<section class="section alt" id="try">
   <div class="in start">
     <div>
-      <h2>Up in a minute</h2>
-      <p class="sub" style="margin-bottom:20px">You need Node 22 and git. <code>clearsky try</code> shows everything with made-up data first, so you can look around before you log in to anything.</p>
+      <h2>Try it now</h2>
+      <p class="sub" style="margin-bottom:20px">The first command shows everything with made-up data. When you like what you see, install it and log in to GitHub. Everything else can wait.</p>
       <a class="btn primary" href="getting-started.html">Getting started guide</a>
     </div>
-<pre><code>git clone https://github.com/ethlo/clearsky
-cd clearsky
-sh scripts/install.sh   <span class="c"># never uses sudo</span>
+<pre><code><span class="c"># look around: made-up data, no logins</span>
+npx github:ethlo/clearsky try
 
-clearsky try            <span class="c"># made-up data, no logins</span>
+<span class="c"># use it for real (never uses sudo)</span>
+git clone https://github.com/ethlo/clearsky
+cd clearsky &amp;&amp; sh scripts/install.sh
 clearsky serve          <span class="c"># http://127.0.0.1:7777</span></code></pre>
   </div>
 </section>
+
+<script>
+for (const b of document.querySelectorAll('[data-copy]')) b.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent); b.textContent = 'Copied'; }
+  catch { b.textContent = 'Select and copy'; }
+  setTimeout(() => (b.textContent = 'Copy'), 1600);
+});
+</script>
