@@ -128,7 +128,7 @@ function sitePage(file) {
   const [, title = 'Clearsky', description = ''] = html.match(/^<!--\s*title:\s*(.*?)\s*\|\s*(.*?)\s*-->/) || [];
   const body = html.replace(/^<!--.*?-->\n?/, '');
   if (body.includes('<!--side-->')) {
-    const toc = [...body.matchAll(/<h2 id="([^"]+)">(.*?)<\/h2>/g)].map(([, id, h]) => ({ id, html: h }));
+    const toc = [...body.matchAll(/<h2 id="([^"]+)">(.*?)<\/h2>/g)].map(([, id, h]) => ({ id, html: h.replace(/\s*<small class="opt">.*?<\/small>/, '') }));
     return docPage({ page, title, description, body: body.replace('<!--side-->', ''), toc });
   }
   return `${head(title, page, description)}\n${header(page)}\n${body}\n${footer(page)}`;

@@ -6,6 +6,8 @@ Website, with a getting started guide: **https://clearsky.ethlo.com** (built fro
 
 ## Quick start
 
+Just want to look? With Node 22, `npx github:ethlo/clearsky try` opens Clearsky with a made-up company: nothing to install, no logins, and Ctrl+C removes it.
+
 You need [Node 22+](https://nodejs.org) and git. For real data you also want the [GitHub CLI](https://cli.github.com) and, if you use Jira, the [Atlassian CLI](https://developer.atlassian.com/cloud/acli/guides/install-acli/). Linux, macOS and Windows all work; on Windows Clearsky runs in WSL2 (Ubuntu) and you use it from your Windows browser, see [Clearsky on Windows](docs/windows.md).
 
 ```sh
