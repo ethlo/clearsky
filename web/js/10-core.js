@@ -474,3 +474,22 @@ async function drawVpn() {
 }
 drawVpn();
 setInterval(() => { if (!document.hidden) drawVpn(); }, 60_000);
+
+// Logins that need you (lib/app/logins.mjs): an expired or missing login shows at the top of
+// the menu on every page, not only in Settings, and links to the page that logs it in again.
+async function drawLogins(now) {
+  let d = null;
+  try { d = await (await fetch(`/api/logins${now ? '?now' : ''}`, { cache: 'no-store' })).json(); } catch { return; }
+  const el = document.getElementById('login-alert');
+  if (!el) return;
+  const list = d.problems || [];
+  el.hidden = !list.length;
+  if (!list.length) return;
+  const one = list[0];
+  el.href = `/settings#plugins/${encodeURIComponent(one.page)}`;
+  el.title = `${list.map((p) => `${p.label}: ${p.why}`).join('\n')}\nNothing new comes in from ${list.length === 1 ? 'it' : 'them'} until you log in again.`;
+  el.innerHTML = `<span class="la-dot"></span><span class="la-t">${list.length === 1 ? `${esc(one.label)} ${esc(one.why)}` : `${list.length} logins need you`}</span><span class="la-go">Log in</span>`;
+}
+drawLogins();
+setInterval(() => { if (!document.hidden) drawLogins(); }, 60_000);
+window.addEventListener('focus', () => drawLogins(true));
