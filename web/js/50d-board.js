@@ -1,12 +1,15 @@
-// Tasks: every chat as a card on the pipeline (GET /api/tasks, lib/tasks.mjs), one column per
-// stage with a count, optionally in lanes by repo, ticket, project or agent. The filter decides
-// what shows: mine (chats you're in, here or in a terminal) or all (with scheduled runs and
-// hand-offs), a repo, an agent, needs you only, and merged tasks (the last day's, all or none:
-// a merged task drops off a day after its merge). The filter is kept in the address
-// bar (#tasks?…), so a view can be bookmarked. A card opens the task (web/js/50c-task.js).
+// Tasks: every chat that is a task as a card (GET /api/tasks, lib/tasks.mjs), in the tracker's
+// four phases (To do, In progress, In review, Done) as columns: its ticket's status puts it there,
+// or its PR when it has no ticket. What the agent is doing (checks, review, fix…) is the chip.
+// Dragging a card to another column moves its ticket (Jira status, GitHub open/closed); the ⋯ menu
+// also lists the project's statuses and the agent's steps. Optionally in lanes by repo, ticket,
+// project or agent. The filter decides what shows: mine (chats you're in, here or in a terminal)
+// or all (with scheduled runs and hand-offs), a repo, an agent, needs you only, and done tasks
+// (the last day's, all or none). The filter is kept in the address bar (#tasks?…), so a view can
+// be bookmarked. A card opens the task (web/js/50c-task.js).
 
 let boardData = null, boardTimer = null;
-const BOARD_DEFAULT = { who: 'mine', repo: '', agent: '', group: '', needs: '', merged: '' };
+const BOARD_DEFAULT = { who: 'mine', repo: '', agent: '', group: '', needs: '', done: '' };
 const BOARD_GROUPS = { '': 'No lanes', repo: 'Repo', ticket: 'Ticket', project: 'Project', agent: 'Agent' };
 const ORIGIN_TEXT = { here: '', outside: 'terminal or editor', schedule: 'scheduled', handoff: 'hand-off' };
 
@@ -21,10 +24,10 @@ function setBoardFilter(f) {
 }
 const laneOf = (t, g) => (g === 'repo' ? t.repo : g === 'ticket' ? t.ticket : g === 'project' ? t.ticket?.split('-')[0] : g === 'agent' ? t.agent : null) || '';
 const DAY = 864e5;
-// A merged task from more than a day ago (by its merge; without a merge time, by its last activity).
-const oldMerged = (t) => t.stage === 'merged' && Date.now() - Date.parse(t.mergedAt || t.updatedAt || 0) > DAY;
+// A done task from more than a day ago (by its merge; without one, by its last activity).
+const oldDone = (t) => t.phase === 'done' && Date.now() - Date.parse(t.mergedAt || t.updatedAt || 0) > DAY;
 const shown = (t, f) => (f.who === 'all' || t.origin === 'here' || t.origin === 'outside') && (!f.repo || t.repo === f.repo) && (!f.agent || t.agent === f.agent)
-  && (!f.needs || t.stage === 'needs') && (t.stage !== 'merged' || f.merged === 'all' || (f.merged === '' && !oldMerged(t)));
+  && (!f.needs || t.stage === 'needs') && (t.phase !== 'done' || f.done === 'all' || (f.done === '' && !oldDone(t)));
 
 async function loadBoard(quiet = false) {
   if (!boardData && !quiet) $('#board').innerHTML = skeleton(3);
@@ -36,10 +39,10 @@ async function loadBoard(quiet = false) {
 
 function boardCard(t) {
   const facts = [t.ticket && t.repo ? t.repo.split('/').pop() : t.repo, t.agent && t.agent !== 'copilot' ? t.agent : '', ORIGIN_TEXT[t.origin] || ''].filter(Boolean).join(' · ');
-  const movable = targetsOf(t.stage).length > 0; // drag only where a column takes it; the ⋯ menu is always there
-  return `<div class="bd-card s-${esc(t.status)}" role="button" tabindex="0" data-bd-task="${esc(t.id)}"${movable ? ' draggable="true"' : ''} title="${esc(t.title)}: click for its rounds${movable ? ', drag to move it' : ''}">
+  const movable = !!t.ticketRef || canMove(t.stage, 'stop'); // a drag moves the ticket (or stops the chat); the ⋯ menu is always there
+  return `<div class="bd-card s-${esc(t.status)}" role="button" tabindex="0" data-bd-task="${esc(t.id)}"${movable ? ' draggable="true"' : ''} title="${esc(t.title)}: click for its rounds${movable ? ', drag to move its ticket' : ''}">
     <div class="bd-t"><i class="bd-dot" title="${esc(STATUS_TEXT[t.status] || 'closed')}"></i><b>${esc(t.ticket ? t.title.replace(new RegExp(`^${t.ticket}:?\\s*`), '') : t.title)}</b><button type="button" class="bd-more" data-bd-menu="${esc(t.id)}" title="Open, send a message, move…" aria-label="Actions" aria-haspopup="menu">⋯</button></div>
-    <div class="bd-m">${t.ticket ? `<a class="bd-key" href="${esc(itemForKey(`issue:${t.ticket}`)?.url || '#')}" target="_blank" rel="noopener" data-issue="${esc(t.ticket)}">${esc(t.ticket)}</a>` : ''}<span class="stage-chip t-${esc(t.chip.tone || 'none')}"><i></i>${esc(t.chip.text)}</span>${t.review?.forced ? `<span class="bd-forced" title="${t.review.skipCheck ? 'You marked it ready: reviewers and before-done check skipped' : 'You marked it ready: reviewers skipped'}">✋${t.review.skipCheck ? '<i class="bd-x">✕</i>' : ''}</span>` : ''}</div>
+    <div class="bd-m">${t.ticket ? `<a class="bd-key" href="${esc(itemForKey(t.ticketRef)?.url || '#')}" target="_blank" rel="noopener" ${t.ticketRef?.startsWith('gh:') ? `data-gh="${esc(t.ticket)}"` : `data-issue="${esc(t.ticket)}"`}>${esc(t.ticketRef?.startsWith('gh:') ? `#${t.ticket.split('#')[1]}` : t.ticket)}</a>${t.ticketStatus ? `<span class="bd-st" title="Its status in ${boardData?.tracker === 'github' ? 'GitHub' : 'Jira'}">${esc(t.ticketStatus)}</span>` : ''}` : ''}<span class="stage-chip t-${esc(t.chip.tone || 'none')}"><i></i>${esc(t.chip.text)}</span>${t.review?.forced ? `<span class="bd-forced" title="${t.review.skipCheck ? 'You marked it ready: reviewers and before-done check skipped' : 'You marked it ready: reviewers skipped'}">✋${t.review.skipCheck ? '<i class="bd-x">✕</i>' : ''}</span>` : ''}</div>
     <div class="bd-f"><span>${esc(facts)}</span><span>${esc(shortAgo(t.updatedAt))}</span></div>
     <div class="bd-a"><button type="button" data-bd-do="open" title="Open the chat">Open</button><button type="button" data-bd-do="say" title="Send the chat a message (it starts again if it isn't running)">Message</button>${nextAct(t)}</div></div>`;
 }
@@ -68,7 +71,7 @@ function renderBoard() {
   const d = boardData, box = $('#board');
   if (!d || $('#v-tasks').hidden) return;
   if (d.error) { box.innerHTML = `<div class="err">${esc(d.error)}</div>`; return; }
-  const f = boardFilter(), all = d.tasks || [], stages = d.stages || [];
+  const f = boardFilter(), all = d.tasks || [], stages = d.phases || [];
   const opts = (key, label) => {
     const vals = [...new Set(all.map((t) => t[key]).filter(Boolean))].sort();
     if (!vals.length && !f[key]) return '';
@@ -80,17 +83,19 @@ function renderBoard() {
     ${opts('repo', 'Repo')}${opts('agent', 'Agent')}
     <select class="qf${f.group ? ' on' : ''}" data-bd="group" aria-label="Lanes">${Object.entries(BOARD_GROUPS).map(([k, v]) => `<option value="${k}"${f.group === k ? ' selected' : ''}>${k ? `Lanes: ${v}` : v}</option>`).join('')}</select>
     <label class="bd-tick"><input type="checkbox" data-bd-tick="needs"${f.needs ? ' checked' : ''}> Needs you only</label>
-    <select class="qf${f.merged ? ' on' : ''}" data-bd="merged" aria-label="Merged tasks" title="A merged task drops off the board a day after its merge">${[['', 'Merged: last day'], ['all', 'Merged: all'], ['none', 'Merged: none']].map(([k, v]) => `<option value="${k}"${f.merged === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+    <select class="qf${f.done ? ' on' : ''}" data-bd="done" aria-label="Done tasks" title="A done task drops off the board a day after it was done">${[['', 'Done: last day'], ['all', 'Done: all'], ['none', 'Done: none']].map(([k, v]) => `<option value="${k}"${f.done === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
     ${Object.entries(f).some(([k, v]) => v !== BOARD_DEFAULT[k]) ? '<button type="button" class="qf-clear" data-bd-clear>Clear filters</button>' : ''}</div>`;
   const talks = boardTalks(d.talks || []);
   if (!all.length) { box.innerHTML = `${bar}<p class="hint bd-empty">No tasks yet. A chat started on a ticket or PR is a task; any other chat is a talk until you make it one. Start one with New task, or make one of your talks a task below.</p>${talks}`; return; }
-  const count = (id) => list.filter((t) => t.stage === id).length;
-  const older = all.filter((t) => oldMerged(t) && shown(t, { ...f, merged: 'all' })).length;
-  const head = stages.map((s) => `<div class="bd-col-h${s.github ? ' bd-gh' : ''}" title="${s.github ? 'From GitHub: the PR, its CI and reviewers, and the merge' : ''}"><span>${esc(s.label)}</span><b>${count(s.id)}</b>${s.id === 'merged' && f.merged === '' && older ? `<button type="button" class="linkish bd-older" data-bd-older title="Merged more than a day ago">+${older} older</button>` : ''}</div>`).join('');
+  const count = (id) => list.filter((t) => t.phase === id).length;
+  const older = all.filter((t) => oldDone(t) && shown(t, { ...f, done: 'all' })).length;
+  const where = d.tracker === 'github' ? 'GitHub' : d.tracker === 'jira' ? 'Jira' : 'the PR';
+  const tip = { todo: `Its ticket is to do in ${where}`, progress: `Its ticket is in progress in ${where}; without a ticket, no open PR yet`, review: `Its ticket is in a review status; without one, its PR is open`, done: `Its ticket is done; without one, its PR is merged` };
+  const head = stages.map((s) => `<div class="bd-col-h" title="${esc(tip[s.id] || '')}"><span>${esc(s.label)}</span><b>${count(s.id)}</b>${s.id === 'done' && f.done === '' && older ? `<button type="button" class="linkish bd-older" data-bd-older title="Done more than a day ago">+${older} older</button>` : ''}</div>`).join('');
   const lanes = f.group ? [...new Set(list.map((t) => laneOf(t, f.group)))].sort((a, b) => (!a) - (!b) || a.localeCompare(b)) : [''];
   const body = lanes.map((lane) => {
     const mine = list.filter((t) => !f.group || laneOf(t, f.group) === lane);
-    const cells = stages.map((s) => `<div class="bd-cell${s.github ? ' bd-gh' : ''}" data-stage="${esc(s.id)}">${mine.filter((t) => t.stage === s.id).map(boardCard).join('')}</div>`).join('');
+    const cells = stages.map((s) => `<div class="bd-cell" data-phase="${esc(s.id)}">${mine.filter((t) => t.phase === s.id).map(boardCard).join('')}</div>`).join('');
     return `${f.group ? `<div class="bd-lane"><span>${esc(lane || `No ${BOARD_GROUPS[f.group].toLowerCase()}`)} <small>${mine.length}</small></span></div>` : ''}${cells}`;
   }).join('');
   box.innerHTML = `${bar}<div class="bd-scroll"><div class="bd" style="--cols:${stages.length}">${head}${body}</div></div>${list.length ? '' : '<p class="hint bd-empty">No tasks match this filter.</p>'}
@@ -107,7 +112,7 @@ $('#board').addEventListener('click', (e) => {
   const who = e.target.closest('[data-bd-who]');
   if (who) return setBoardFilter({ ...boardFilter(), who: who.dataset.bdWho });
   if (e.target.closest('[data-bd-clear]')) return setBoardFilter({ ...BOARD_DEFAULT });
-  if (e.target.closest('[data-bd-older]')) return setBoardFilter({ ...boardFilter(), merged: 'all' });
+  if (e.target.closest('[data-bd-older]')) return setBoardFilter({ ...boardFilter(), done: 'all' });
   const card = e.target.closest('[data-bd-task]');
   const act = e.target.closest('[data-bd-do]');
   if (card && act) {
@@ -127,15 +132,38 @@ $('#board').addEventListener('keydown', (e) => {
 $('#tasks-refresh').onclick = () => loadBoard();
 
 // ---------------------------------------------------------------- moving a task by hand
-// Drag a card to another column, or use its ⋯ menu (for the keyboard and the phone). The server's
-// table (lib/tasks.mjs MOVES, sent with /api/tasks) says which columns take it. A drop on Ready
-// asks whether to skip the before-done check too; a drop on Working asks for a note for the chat.
-// Every move waits 10 seconds with Undo before it is sent.
+// Drag a card to another column to move its ticket there (lib/tasks.mjs phaseMoveOf and
+// statusFor: the project's own status for that phase), or onto the bin to stop its chat. The ⋯
+// menu (also for the keyboard and the phone) lists the project's statuses and the agent's steps
+// from the server's table (lib/tasks.mjs MOVES): a step to Ready asks whether to skip the
+// before-done check too; one to Working asks for a note for the chat. Every move waits 10 seconds
+// with Undo before it is sent.
 const MOVE_TEXT = { working: 'Working: send it back with a note', checks: 'Checks: run the before-done check now', review: 'Review: start a review round now',
   fix: 'Fix: send the last findings again', ready: 'Ready: skip the reviewers', stop: 'Stop the chat' };
 const canMove = (from, to) => !!boardData?.moves?.[to]?.from?.includes(from);
 const targetsOf = (from) => Object.keys(boardData?.moves || {}).filter((to) => canMove(from, to));
 const taskById = (id) => (boardData?.tasks || []).find((t) => t.id === id);
+// Whether a card's ticket can go to a column (the same rule as lib/tasks.mjs phaseMoveOf).
+const phaseOk = (t, to) => !!t.ticketRef && t.phase !== to && !(t.ticketRef.startsWith('gh:') && to === 'review');
+const phaseLabel = (id) => (boardData?.phases || []).find((p) => p.id === id)?.label || id;
+// The statuses a card's ticket can be moved to from its menu: its project's, as seen on tickets.
+function statusesOf(t) {
+  if (!t.ticketRef) return [];
+  if (t.ticketRef.startsWith('gh:')) return t.phase === 'done' ? [{ name: 'Open', label: 'Reopen' }] : [{ name: 'Closed', label: 'Close as done' }];
+  return (boardData?.statuses?.[t.ticket.split('-')[0]] || []).filter((x) => x.name !== t.ticketStatus).map((x) => ({ name: x.name, label: x.name }));
+}
+// A ticket move: to a column (`phase`) or to a status from the menu. 10 seconds with Undo, as other moves.
+function queueTicketMove(t, { phase = null, status = null }) {
+  const what = status || phaseLabel(phase);
+  clearTimeout(pendingMoves.get(t.id));
+  pendingMoves.set(t.id, setTimeout(async () => {
+    pendingMoves.delete(t.id);
+    try { const r = await post(`/api/tasks/${encodeURIComponent(t.id)}/move`, phase ? { phase } : { status }); boardToast(esc(r.text || 'Done.')); }
+    catch (e) { boardToast(`Couldn't move ${esc(t.ticket)}: ${esc(e.message)}`, { ms: 12_000 }); }
+    loadBoard(true);
+  }, 10_000));
+  boardToast(`Moving ${esc(t.ticket)} to ${esc(what)}…`, { undo: () => { clearTimeout(pendingMoves.get(t.id)); pendingMoves.delete(t.id); boardToast('Not moved.'); }, ms: 10_000 });
+}
 
 function boardToast(html, { undo = null, action = null, ms = 6000 } = {}) {
   let el = $('#bd-toast');
@@ -193,7 +221,8 @@ $('#board').addEventListener('dragstart', (e) => {
   e.dataTransfer.setData('text/plain', t.id);
   e.dataTransfer.effectAllowed = 'move';
   card.classList.add('dragging');
-  for (const cell of document.querySelectorAll('#board [data-stage]')) cell.classList.add(canMove(t.stage, cell.dataset.stage) ? 'drop-ok' : 'drop-no');
+  for (const cell of document.querySelectorAll('#board [data-phase]')) cell.classList.add(phaseOk(t, cell.dataset.phase) ? 'drop-ok' : 'drop-no');
+  for (const bin of document.querySelectorAll('#board [data-stage="stop"]')) bin.classList.add(canMove(t.stage, 'stop') ? 'drop-ok' : 'drop-no');
   $('#board').dataset.dragging = t.id;
 });
 $('#board').addEventListener('dragend', () => {
@@ -201,7 +230,7 @@ $('#board').addEventListener('dragend', () => {
   delete $('#board').dataset.dragging;
 });
 $('#board').addEventListener('dragover', (e) => {
-  const cell = e.target.closest('[data-stage].drop-ok');
+  const cell = e.target.closest('[data-phase].drop-ok, [data-stage].drop-ok');
   if (!cell) return;
   e.preventDefault();
   e.dataTransfer.dropEffect = 'move';
@@ -209,10 +238,11 @@ $('#board').addEventListener('dragover', (e) => {
   cell.classList.add('drop-on');
 });
 $('#board').addEventListener('drop', (e) => {
-  const cell = e.target.closest('[data-stage].drop-ok'), t = taskById($('#board').dataset.dragging || e.dataTransfer.getData('text/plain'));
+  const cell = e.target.closest('[data-phase].drop-ok, [data-stage].drop-ok'), t = taskById($('#board').dataset.dragging || e.dataTransfer.getData('text/plain'));
   if (!cell || !t) return;
   e.preventDefault();
-  askMove(t, cell.dataset.stage);
+  if (cell.dataset.phase) queueTicketMove(t, { phase: cell.dataset.phase });
+  else askMove(t, cell.dataset.stage);
 });
 
 // The ⋯ menu: the same moves, for the keyboard and touch.
@@ -226,14 +256,16 @@ $('#board').addEventListener('click', (e) => {
   m.className = 'bd-menu';
   m.setAttribute('role', 'menu');
   m.innerHTML = `<button type="button" role="menuitem" data-bd-act="open">Open the chat</button><button type="button" role="menuitem" data-bd-act="say">Send it a message…</button><button type="button" role="menuitem" data-bd-act="rounds">Rounds and checks</button>
-    <div class="bd-menu-h">Move to…</div>${list.length ? list.map((to) => `<button type="button" role="menuitem" data-bd-to="${to}">${esc(MOVE_TEXT[to] || to)}</button>`).join('') : '<p class="hint">Nothing from here: this stage is GitHub\'s, or the task is done.</p>'}`;
+    ${t?.ticketRef ? `<div class="bd-menu-h">Move ${esc(t.ticketRef.startsWith('gh:') ? 'the issue' : t.ticket)} to…</div>${statusesOf(t).map((x) => `<button type="button" role="menuitem" data-bd-status="${esc(x.name)}">${esc(x.label)}</button>`).join('') || '<p class="hint">No other status seen for this project yet: drag the card to a column.</p>'}` : ''}
+    <div class="bd-menu-h">Agent</div>${list.length ? list.map((to) => `<button type="button" role="menuitem" data-bd-to="${to}">${esc(MOVE_TEXT[to] || to)}</button>`).join('') : '<p class="hint">Nothing for the agent from here.</p>'}`;
   b.closest('.bd-card').append(m);
   m.querySelector('button')?.focus();
   m.addEventListener('click', (ev) => {
-    const to = ev.target.closest('[data-bd-to]')?.dataset.bdTo, act = ev.target.closest('[data-bd-act]')?.dataset.bdAct;
-    if (!to && !act) return;
+    const to = ev.target.closest('[data-bd-to]')?.dataset.bdTo, act = ev.target.closest('[data-bd-act]')?.dataset.bdAct, status = ev.target.closest('[data-bd-status]')?.dataset.bdStatus;
+    if (!to && !act && !status) return;
     ev.stopPropagation(); m.remove();
-    if (to) askMove(t, to);
+    if (status) queueTicketMove(t, { status });
+    else if (to) askMove(t, to);
     else if (act === 'open') openTaskChat(t);
     else if (act === 'say') askSay(t);
     else openTask(t.id);
