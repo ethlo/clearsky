@@ -44,16 +44,32 @@ async function loadVerVersions(key, force) {
   await loadVerIssues(force);
 }
 
+// Each load gets a number, so an answer for a project or version you've since left is dropped
+// instead of overwriting the one you look at now.
+let verSeq = 0;
 async function loadVerIssues(force) {
-  const key = verPrefs.project, version = verPrefs.versionOf[key];
-  if (!version) { ver.data = null; return renderVersions(); }
-  if (!force && ver.data?.project === key && ver.data?.version === version && !ver.data.error) return renderVersions();
+  const key = verPrefs.project, version = verPrefs.versionOf[key], seq = ++verSeq;
+  if (!version) { ver.data = null; ver.loading = false; return renderVersions(); }
+  if (!force && ver.data?.project === key && ver.data?.version === version && !ver.data.error && !ver.data.pending) return renderVersions();
   ver.loading = true; ver.data = { project: key, version, pending: true };
   renderVersions();
-  try { ver.data = await getJson(`/api/jira/version?project=${encodeURIComponent(key)}&version=${encodeURIComponent(version)}${force ? '&refresh' : ''}`); }
-  catch (e) { ver.data = { project: key, version, error: e.message }; }
-  finally { ver.loading = false; }
-  if (ver.data.project === verPrefs.project && ver.data.version === verPrefs.versionOf[verPrefs.project]) renderVersions();
+  let d;
+  try { d = await getJson(`/api/jira/version?project=${encodeURIComponent(key)}&version=${encodeURIComponent(version)}${force ? '&refresh' : ''}`); }
+  catch (e) { d = { project: key, version, error: e.message }; }
+  if (seq !== verSeq) return;
+  ver.loading = false; ver.data = d;
+  if (Array.isArray(d.issues)) pruneVerFilter(d);
+  renderVersions();
+}
+
+// Filters that make no sense for the tickets now shown (an assignee, type, priority or status
+// this version doesn't have) are dropped, so a filter never hides everything without showing.
+function pruneVerFilter(d) {
+  const f = ver.filter, has = (k, v) => d.issues.some((i) => i[k] === v);
+  if (f.assignee && !(f.assignee === '-' ? d.issues.some((i) => !i.assignee) : has('assignee', f.assignee))) f.assignee = '';
+  if (f.type && !has('type', f.type)) f.type = '';
+  if (f.priority && !has('priority', f.priority)) f.priority = '';
+  f.statuses = f.statuses.filter((n) => has('status', n));
 }
 
 async function loadVerProjects(force) {
@@ -98,8 +114,8 @@ function verFiltered(issues) {
     && (!q || `${i.key} ${i.summary}`.toLowerCase().includes(q)));
 }
 
-const verSelect = (id, label, all, opts, value) => `<label class="ver-f"><span>${esc(label)}</span><select id="${id}">
-  <option value="">${esc(all)}</option>${opts.map(([v, l]) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+const verSelect = (id, label, all, opts, value) => (value && !opts.some(([v]) => v === value) ? verSelect(id, label, all, [...opts, [value, value]], value) : `<label class="ver-f"><span>${esc(label)}</span><select id="${id}">
+  <option value="">${esc(all)}</option>${opts.map(([v, l]) => `<option value="${esc(v)}"${v === value ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`);
 const uniq = (xs) => [...new Set(xs.filter(Boolean))];
 
 function verPickerHtml() {
@@ -139,7 +155,7 @@ function renderVersions() {
   let body = '';
   const d = ver.data;
   if (list?.error) body = `<div class="err">${esc(list.error)}</div>`;
-  else if (!list || d?.pending) body = skeleton(5);
+  else if (!list || (d?.pending && d.project === key)) body = skeleton(5);
   else if (!versions.length) body = `<div class="empty">${esc(verWords().noVersions(key))}</div>`;
   else if (d?.error) body = `<div class="err">${esc(d.error)}</div>`;
   else if (d && d.project === key && d.version === cur?.name) body = verBody(d, cur);
@@ -148,7 +164,9 @@ function renderVersions() {
 
 function verBody(d, v) {
   const s = d.summary, f = ver.filter;
-  if (!s.total) return `<div class="empty">${esc(verWords().noTickets(d.version))}</div>`;
+  const anyFilter = f.statuses.length || f.assignee || f.type || f.priority || f.text || f.hideDone;
+  const clear = anyFilter ? '<button type="button" class="chip" id="ver-clear">Clear filters</button>' : '';
+  if (!s.total) return `<div class="empty">${esc(verWords().noTickets(d.version))}</div>${clear ? `<div class="ver-filters">${clear}</div>` : ''}`;
   const pct = (n) => (s.total ? Math.round((100 * n) / s.total) : 0);
   const tile = (label, n, cls, tip) => `<div class="ut ver-t ${cls}" title="${esc(tip)}"><small>${label}</small><b>${n}</b><span>${pct(n)}%</span></div>`;
   // Rows in the order of the status chips (to do, in progress, done), then by priority.
@@ -156,7 +174,6 @@ function verBody(d, v) {
   const shown = verFiltered(d.issues).sort((a, b) => at.get(a.status) - at.get(b.status) || (PRIO_ORDER.indexOf(a.priority) + 1 || 99) - (PRIO_ORDER.indexOf(b.priority) + 1 || 99)
     || a.key.localeCompare(b.key, undefined, { numeric: true }));
   const people = uniq(d.issues.map((i) => i.assignee)).sort();
-  const anyFilter = f.statuses.length || f.assignee || f.type || f.priority || f.text || f.hideDone;
   const gh = TRACKER.name === 'github';
   const jql = `project = "${d.project}" AND fixVersion = "${d.version.replace(/["\\]/g, '\\$&')}"`;
   const site = ver.site || '';
@@ -175,7 +192,7 @@ function verBody(d, v) {
       ${verSelect('ver-priority', 'Priority', 'Any priority', uniq(d.issues.map((i) => i.priority)).sort((a, b) => (PRIO_ORDER.indexOf(a) + 1 || 99) - (PRIO_ORDER.indexOf(b) + 1 || 99)).map((p) => [p, p]), f.priority)}
       <label class="ver-f ver-q"><span>Find</span><input type="search" id="ver-text" placeholder="Key or summary" value="${esc(f.text)}"></label>
       <label class="ver-hide"><input type="checkbox" id="ver-hide-done"${f.hideDone ? ' checked' : ''}> Hide done</label>
-      ${anyFilter ? '<button type="button" class="chip" id="ver-clear">Clear filters</button>' : ''}</div>
+      ${clear}</div>
     <div class="ver-tw"><table class="ver-tbl"><thead><tr><th>Key</th><th>Summary</th><th class="ver-ty">Type</th><th class="ver-pr">Priority</th><th>Assignee</th><th>Status</th></tr></thead><tbody>
       ${shown.map((i) => `<tr><td class="ver-k"><a href="${esc(i.url || '#')}" target="_blank" rel="noopener"${gh ? ` data-gh="${esc(i.key)}"` : ` data-issue="${esc(i.key)}"`}>${esc(gh ? `#${i.key.split('#')[1]}` : i.key)}</a></td>
         <td class="ver-s">${esc(i.summary)}</td><td class="ver-ty">${esc(i.type || '')}</td><td class="ver-pr">${esc(i.priority || '')}</td>

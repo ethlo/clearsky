@@ -67,13 +67,18 @@ function boardTalks(list) {
       <button type="button" class="icon-btn small" data-bd-promote="${esc(x.id)}" title="Make it a task: it goes into the review loop and onto the board">Make it a task</button></li>`).join('')}</ul></details>`;
 }
 
+// The board redraws every few seconds; not while one of its menus is open (that would close it).
+let boardRedraw = false;
+$('#board').addEventListener('focusout', () => { if (boardRedraw) { boardRedraw = false; setTimeout(renderBoard); } });
 function renderBoard() {
+  if (document.activeElement?.matches?.('#board select')) { boardRedraw = true; return; }
   const d = boardData, box = $('#board');
   if (!d || $('#v-tasks').hidden) return;
   if (d.error) { box.innerHTML = `<div class="err">${esc(d.error)}</div>`; return; }
   const f = boardFilter(), all = d.tasks || [], stages = d.phases || [];
   const opts = (key, label) => {
-    const vals = [...new Set(all.map((t) => t[key]).filter(Boolean))].sort();
+    // What you picked stays in the menu even when no task has it any more, so you can see it and take it off.
+    const vals = [...new Set([...all.map((t) => t[key]), f[key]].filter(Boolean))].sort();
     if (!vals.length && !f[key]) return '';
     return `<select class="qf${f[key] ? ' on' : ''}" data-bd="${key}" aria-label="${label}"><option value="">${label}: all</option>${vals.map((v) => `<option value="${esc(v)}"${f[key] === v ? ' selected' : ''}>${label}: ${esc(v)}</option>`).join('')}</select>`;
   };
@@ -105,7 +110,7 @@ function renderBoard() {
 $('#board').addEventListener('change', (e) => {
   const f = boardFilter();
   const s = e.target.closest('[data-bd]'), tick = e.target.closest('[data-bd-tick]');
-  if (s) setBoardFilter({ ...f, [s.dataset.bd]: s.value });
+  if (s) { s.blur(); setBoardFilter({ ...f, [s.dataset.bd]: s.value }); }
   else if (tick) setBoardFilter({ ...f, [tick.dataset.bdTick]: tick.checked ? '1' : '' });
 });
 $('#board').addEventListener('click', (e) => {
