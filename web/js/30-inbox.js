@@ -365,12 +365,29 @@ const FILTERS = {
   prs: [['state', 'State', (x) => [x.data?.status?.label]], ['read', 'Read', (x) => [x.data?.own && (x.data.own.state === 'read' ? 'read' : 'not read')]], ['repo', 'Repo', (x) => [x.data?.repo]]],
 };
 const filterVals = (f, x) => f[2](x).filter(Boolean);
-const passesFilters = (v, x) => (FILTERS[v] || []).every((f) => { const want = wprefs(v).filter?.[f[0]]; return !want || filterVals(f, x).includes(want); });
+// `but`: leave that field out (what the other fields would let through).
+const passesFilters = (v, x, but) => (FILTERS[v] || []).every((f) => { const want = f[0] !== but && wprefs(v).filter?.[f[0]]; return !want || filterVals(f, x).includes(want); });
+// The rows the menus were last drawn from, per table.
+const filterRows = {};
+// After a field changed (`keep`): drop the other fields' picks that no row has any more with it,
+// so a fix version from one project doesn't stay on when you pick another project.
+function pruneFilters(v, keep) {
+  const on = wprefs(v).filter || {}, rows = filterRows[v] || [];
+  for (let again = true; again;) {
+    again = false;
+    for (const f of FILTERS[v] || []) {
+      if (f[0] === keep || !on[f[0]]) continue;
+      if (!rows.some((x) => passesFilters(v, x, f[0]) && filterVals(f, x).includes(on[f[0]]))) { delete on[f[0]]; again = true; }
+    }
+  }
+}
 function filterBar(v, rows) {
   const on = wprefs(v).filter || {};
+  filterRows[v] = rows;
   return (FILTERS[v] || []).map((f) => {
+    // Each menu offers what the other fields let through (a project's own fix versions), with counts.
     const counts = new Map();
-    for (const x of rows) for (const val of filterVals(f, x)) counts.set(val, (counts.get(val) || 0) + 1);
+    for (const x of rows) if (passesFilters(v, x, f[0])) for (const val of filterVals(f, x)) counts.set(val, (counts.get(val) || 0) + 1);
     if (!counts.size && !on[f[0]]) return '';
     const opts = [...counts].sort((a, b) => natural(a[0], b[0]));
     if (on[f[0]] && !counts.has(on[f[0]])) opts.push([on[f[0]], 0]);
@@ -383,7 +400,8 @@ document.addEventListener('change', (e) => {
   if (!s || !FILTERS[listView]) return;
   const p = wprefs(listView);
   p.filter = { ...(p.filter || {}), [s.dataset.qf]: s.value || undefined };
-  saveWcols(); renderList();
+  pruneFilters(listView, s.dataset.qf);
+  s.blur(); saveWcols(); renderList();
 });
 document.addEventListener('click', (e) => {
   if (!e.target.closest('[data-qf-clear]') || !FILTERS[listView]) return;
@@ -607,7 +625,12 @@ function weight(it) {
   return it.kind === 'mention' ? 2 : 3;
 }
 const byWeight = (list) => list.map((x, i) => [x, i]).sort((a, b) => weight(a[0]) - weight(b[0]) || a[1] - b[1]).map(([x]) => x);
+// A redraw while you have one of the list's menus open would close it under you (new data comes
+// in all the time), so it waits until you leave the menu.
+let listRedraw = false;
+$('#list').addEventListener('focusout', () => { if (listRedraw) { listRedraw = false; setTimeout(renderList); } });
 function renderList() {
+  if (document.activeElement?.matches?.('#list select')) { listRedraw = true; return; }
   const el = $('#list'), all = inboxItems(), q = (listQ[listView] || '').trim();
   const shown = all.filter((x) => !x.done && !x.snoozed && matchesQ(x, q));
   const live = WORK_COLS[listView] ? shown.filter((x) => passesFilters(listView, x)) : shown;
