@@ -1,5 +1,5 @@
 // Tasks: every chat that is a task as a card (GET /api/tasks, lib/tasks.mjs), in the tracker's
-// four phases (To do, In progress, In review, Done) as columns: its ticket's status puts it there,
+// phases (To do, In progress, In review, In QA when the tracker has a QA status, Done) as columns: its ticket's status puts it there,
 // or its PR when it has no ticket. What the agent is doing (checks, review, fix…) is the chip.
 // Dragging a card to another column moves its ticket (Jira status, GitHub open/closed); the ⋯ menu
 // also lists the project's statuses and the agent's steps. Optionally in lanes by repo, ticket,
@@ -95,7 +95,7 @@ function renderBoard() {
   const count = (id) => list.filter((t) => t.phase === id).length;
   const older = all.filter((t) => oldDone(t) && shown(t, { ...f, done: 'all' })).length;
   const where = d.tracker === 'github' ? 'GitHub' : d.tracker === 'jira' ? 'Jira' : 'the PR';
-  const tip = { todo: `Its ticket is to do in ${where}`, progress: `Its ticket is in progress in ${where}; without a ticket, no open PR yet`, review: `Its ticket is in a review status; without one, its PR is open`, done: `Its ticket is done; without one, its PR is merged` };
+  const tip = { todo: `Its ticket is to do in ${where}`, progress: `Its ticket is in progress in ${where}; without a ticket, no open PR yet`, review: `Its ticket is in a review status; without one, its PR is open`, verify: `Its ticket is in a QA, test or verify status in ${where}`, done: `Its ticket is done; without one, its PR is merged` };
   const head = stages.map((s) => `<div class="bd-col-h" title="${esc(tip[s.id] || '')}"><span>${esc(s.label)}</span><b>${count(s.id)}</b>${s.id === 'done' && f.done === '' && older ? `<button type="button" class="linkish bd-older" data-bd-older title="Done more than a day ago">+${older} older</button>` : ''}</div>`).join('');
   const lanes = f.group ? [...new Set(list.map((t) => laneOf(t, f.group)))].sort((a, b) => (!a) - (!b) || a.localeCompare(b)) : [''];
   const body = lanes.map((lane) => {
@@ -149,7 +149,7 @@ const canMove = (from, to) => !!boardData?.moves?.[to]?.from?.includes(from);
 const targetsOf = (from) => Object.keys(boardData?.moves || {}).filter((to) => canMove(from, to));
 const taskById = (id) => (boardData?.tasks || []).find((t) => t.id === id);
 // Whether a card's ticket can go to a column (the same rule as lib/tasks.mjs phaseMoveOf).
-const phaseOk = (t, to) => !!t.ticketRef && t.phase !== to && !(t.ticketRef.startsWith('gh:') && to === 'review');
+const phaseOk = (t, to) => !!t.ticketRef && t.phase !== to && !(t.ticketRef.startsWith('gh:') && (to === 'review' || to === 'verify'));
 const phaseLabel = (id) => (boardData?.phases || []).find((p) => p.id === id)?.label || id;
 // The statuses a card's ticket can be moved to from its menu: its project's, as seen on tickets.
 function statusesOf(t) {

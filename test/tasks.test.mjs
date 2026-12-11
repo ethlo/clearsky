@@ -94,7 +94,8 @@ test('a PR found by its branch counts once merged: the task is Merged, not Worki
 test('the demo tasks show the board at every Clearsky and GitHub stage but plain work', async () => {
   const { tasks } = await import('../scripts/demo/data.mjs');
   const d = await tasks();
-  assert.equal(d.tasks.length, 12);
+  assert.equal(d.tasks.length, 13);
+  assert.ok(d.tasks.some((t) => t.phase === 'verify') && d.phases.some((p) => p.id === 'verify'), 'a demo task in QA');
   assert.deepEqual(d.stages, STAGES);
   const seen = new Set(d.tasks.map((t) => t.stage));
   for (const s of STAGES.filter((x) => x.id !== 'working')) assert.ok(seen.has(s.id), `a demo task at ${s.id}`);
@@ -180,6 +181,16 @@ test('the board column follows the ticket, else the PR', async () => {
   assert.equal(phaseOf({ prs: [{ state: 'merged' }] }), 'done');
   assert.equal(phaseOf({}), 'progress');
   assert.equal(phaseOfStatus({ name: 'x', category: null }), null);
+  for (const name of ['QA', 'In QA', 'Ready for QA', 'QA Review', 'Testing', 'In Test', 'Verify', 'Verification', 'UAT', 'Acceptance'])
+    assert.equal(phaseOfStatus({ name, category: 'indeterminate' }), 'verify', name);
+  for (const name of ['Code Review', 'In Progress', 'Latest work']) assert.notEqual(phaseOfStatus({ name, category: 'indeterminate' }), 'verify', name);
+  assert.equal(phaseOfStatus({ name: 'Tested', category: 'done' }), 'done');
+  assert.equal(statusFor('verify', [{ name: 'Ready for QA', category: 'indeterminate' }]), 'Ready for QA');
+  assert.equal(phaseMoveOf({ ticketRef: 'gh:a/b#1', phase: 'progress' }, 'verify').ok, false);
+  const { phasesFor } = await import('../lib/tasks.mjs');
+  assert.deepEqual(phasesFor({}).map((p) => p.id), ['todo', 'progress', 'review', 'done']);
+  assert.deepEqual(phasesFor({ statuses: { P: [{ name: 'In QA', category: 'indeterminate' }] } }).map((p) => p.id), ['todo', 'progress', 'review', 'verify', 'done']);
+  assert.ok(phasesFor({ tasks: [{ phase: 'verify' }] }).some((p) => p.id === 'verify'));
   const known = [{ name: 'Backlog', category: 'new' }, { name: 'Doing', category: 'indeterminate' }, { name: 'Peer Review', category: 'indeterminate' }, { name: 'Resolved', category: 'done' }];
   assert.deepEqual(['todo', 'progress', 'review', 'done'].map((p) => statusFor(p, known)), ['Backlog', 'Doing', 'Peer Review', 'Resolved']);
   assert.equal(statusFor('progress', []), 'In Progress');
