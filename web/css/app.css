@@ -897,6 +897,8 @@ time.at { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nu
 .login-alert:hover { filter: brightness(.98); }
 .login-alert .la-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--red, #dc2626); box-shadow: 0 0 0 3px color-mix(in srgb, var(--red, #dc2626) 25%, transparent); }
 .login-alert .la-t { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rate-alert.warn { background: var(--amber-soft, #fffbeb); border-color: var(--amber, #d97706); }
+.rate-alert.warn .la-dot { background: var(--amber, #d97706); box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber, #d97706) 25%, transparent); }
 .login-alert .la-go { flex: none; font-weight: 600; color: var(--red, #dc2626); }
 
 /* Agent map: per chat, what it worked on and what it did there */
