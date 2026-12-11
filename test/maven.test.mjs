@@ -269,3 +269,24 @@ test('the local repository the VM falls back on is the one your settings name', 
   assert.equal(localRepository({ home: '/home/alex', env: { M2: '/data/m2' }, xml: '<settings><localRepository>${env.M2}</localRepository></settings>' }), '/data/m2');
   assert.equal(localRepository({ home: '/home/alex', env: {}, xml: '<settings><localRepository>${env.M2}</localRepository></settings>' }), '/home/alex/.m2/repository');
 });
+
+// Maven's own conf/settings.xml blocks plain-http repositories with a mirror to http://0.0.0.0/.
+// Copied into your settings, a plugin's download (protoc) went there.
+const MAVEN_DEFAULT_GLOBAL = `<settings>
+  <!-- <servers><server><id>deploymentRepo</id><username>repouser</username><password>repopwd</password></server></servers> -->
+  <mirrors>
+    <mirror><id>maven-default-http-blocker</id><mirrorOf>external:http:*</mirrorOf><name>Pseudo repository to mirror external repositories initially using HTTP.</name><url>http://0.0.0.0/</url><blocked>true</blocked></mirror>
+  </mirrors>
+</settings>`;
+test("Maven's default http blocker mirror isn't copied from the global settings", () => {
+  const home = mkdtempSync(join(tmpdir(), 'm2-'));
+  mkdirSync(join(home, '.m2'));
+  const user = '<settings>\n  <servers><server><id>acme</id><username>alex</username><password>pw</password></server></servers>\n</settings>\n';
+  writeFileSync(join(home, '.m2', 'settings.xml'), user);
+  writeFileSync(join(home, 'global.xml'), MAVEN_DEFAULT_GLOBAL);
+  const out = hostSettingsXml({ home, global: join(home, 'global.xml'), env: {} });
+  assert.equal(out, user);
+  // Next to something else worth copying, still left out.
+  const merged = mergeGlobalSettings(user, MAVEN_DEFAULT_GLOBAL.replace('</mirrors>', '<mirror><id>corp</id><mirrorOf>*</mirrorOf><url>https://mirror.example/m2</url></mirror></mirrors>'));
+  assert.ok(merged.includes('mirror.example') && !merged.includes('0.0.0.0'));
+});
