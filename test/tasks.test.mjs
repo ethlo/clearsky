@@ -95,7 +95,9 @@ test('the demo tasks show the board at every Clearsky and GitHub stage but plain
   const { tasks } = await import('../scripts/demo/data.mjs');
   const d = await tasks();
   assert.equal(d.tasks.length, 13);
-  assert.ok(d.tasks.some((t) => t.phase === 'verify') && d.phases.some((p) => p.id === 'verify'), 'a demo task in QA');
+  // The columns are the demo projects' statuses, in the order their tickets move through them.
+  assert.deepEqual(d.columns.map((c) => c.label), ['To Do', 'In Progress', 'Code Review', 'In QA', 'Blocked', 'Done']);
+  assert.ok(d.tasks.every((t) => d.columns.some((c) => c.id === t.column)), 'every task has a column');
   assert.deepEqual(d.stages, STAGES);
   const seen = new Set(d.tasks.map((t) => t.stage));
   for (const s of STAGES.filter((x) => x.id !== 'working')) assert.ok(seen.has(s.id), `a demo task at ${s.id}`);
@@ -181,16 +183,6 @@ test('the board column follows the ticket, else the PR', async () => {
   assert.equal(phaseOf({ prs: [{ state: 'merged' }] }), 'done');
   assert.equal(phaseOf({}), 'progress');
   assert.equal(phaseOfStatus({ name: 'x', category: null }), null);
-  for (const name of ['QA', 'In QA', 'Ready for QA', 'QA Review', 'Testing', 'In Test', 'Verify', 'Verification', 'UAT', 'Acceptance'])
-    assert.equal(phaseOfStatus({ name, category: 'indeterminate' }), 'verify', name);
-  for (const name of ['Code Review', 'In Progress', 'Latest work']) assert.notEqual(phaseOfStatus({ name, category: 'indeterminate' }), 'verify', name);
-  assert.equal(phaseOfStatus({ name: 'Tested', category: 'done' }), 'done');
-  assert.equal(statusFor('verify', [{ name: 'Ready for QA', category: 'indeterminate' }]), 'Ready for QA');
-  assert.equal(phaseMoveOf({ ticketRef: 'gh:a/b#1', phase: 'progress' }, 'verify').ok, false);
-  const { phasesFor } = await import('../lib/tasks.mjs');
-  assert.deepEqual(phasesFor({}).map((p) => p.id), ['todo', 'progress', 'review', 'done']);
-  assert.deepEqual(phasesFor({ statuses: { P: [{ name: 'In QA', category: 'indeterminate' }] } }).map((p) => p.id), ['todo', 'progress', 'review', 'verify', 'done']);
-  assert.ok(phasesFor({ tasks: [{ phase: 'verify' }] }).some((p) => p.id === 'verify'));
   const known = [{ name: 'Backlog', category: 'new' }, { name: 'Doing', category: 'indeterminate' }, { name: 'Peer Review', category: 'indeterminate' }, { name: 'Resolved', category: 'done' }];
   assert.deepEqual(['todo', 'progress', 'review', 'done'].map((p) => statusFor(p, known)), ['Backlog', 'Doing', 'Peer Review', 'Resolved']);
   assert.equal(statusFor('progress', []), 'In Progress');
@@ -200,4 +192,42 @@ test('the board column follows the ticket, else the PR', async () => {
   assert.equal(phaseMoveOf({ phase: 'progress', ticketRef: 'issue:PAY-1' }, 'review').ok, true);
   const st = learnStatuses([{ key: 'PAY-1', status: 'Done', statusCategory: 'done' }, { key: 'PAY-2', status: 'To Do', statusCategory: 'new' }]);
   assert.deepEqual(st.PAY.map((s) => s.name), ['To Do', 'Done']);
+});
+
+test('board columns: the tracker\'s own statuses, in workflow order learned from moves, or yours', async () => {
+  const { columnsFor, learnFlow, flowOrder } = await import('../lib/tasks.mjs');
+  const S = (name, category) => ({ name, category });
+  const statuses = { P: [S('Done', 'done'), S('Verify', 'indeterminate'), S('Doing', 'indeterminate'), S('Peer check', 'indeterminate'), S('Backlog', 'new')], Q: [S('Other', 'indeterminate')] };
+  const tasks = [
+    { id: 'a', phase: 'progress', ticket: 'P-1', ticketRef: 'issue:P-1', ticketStatus: 'Verify' },
+    { id: 'b', phase: 'review', ticket: null, ticketRef: null },
+    { id: 'c', phase: 'progress', ticket: 'P-2', ticketRef: 'issue:P-2', ticketStatus: 'Hold', ticketCategory: 'indeterminate' },
+  ];
+  // Nothing learned yet: by category, then by name; only the board's projects (not Q); a task's own status too.
+  let r = columnsFor({ tracker: 'jira', tasks, statuses });
+  assert.deepEqual(r.columns.map((c) => c.label), ['Backlog', 'Doing', 'Hold', 'Peer check', 'Verify', 'Done']);
+  assert.equal(r.columnOf.a, 'status:Verify');
+  assert.equal(r.columnOf.c, 'status:Hold');
+  // No ticket, open PR: no review-like status here, so the first in-progress one.
+  assert.equal(r.columnOf.b, 'status:Doing');
+  // Moves seen on tickets put them in the workflow's order.
+  const st = { last: {}, flow: {} };
+  learnFlow([{ key: 'P-1', status: 'Backlog' }, { key: 'P-2', status: 'Doing' }], st);
+  learnFlow([{ key: 'P-1', status: 'Doing' }, { key: 'P-2', status: 'Peer check' }], st);
+  learnFlow([{ key: 'P-1', status: 'Peer check' }, { key: 'P-2', status: 'Verify' }], st);
+  assert.equal(learnFlow([{ key: 'P-1', status: 'Peer check' }], st), false);
+  learnFlow([{ key: 'P-2', status: 'Done' }], st);
+  assert.equal(st.flow.P['Doing\u0000Peer check'], 2);
+  r = columnsFor({ tracker: 'jira', tasks, statuses, flow: st.flow });
+  assert.deepEqual(r.columns.map((c) => c.label), ['Backlog', 'Doing', 'Peer check', 'Verify', 'Hold', 'Done']);
+  // Your order wins; a status you didn't place goes after the last placed one of its kind.
+  r = columnsFor({ tracker: 'jira', tasks, statuses, flow: st.flow, order: ['Backlog', 'Verify', 'Doing', 'Done'] });
+  assert.deepEqual(r.columns.map((c) => c.label), ['Backlog', 'Verify', 'Doing', 'Peer check', 'Hold', 'Done']);
+  // A loop back counts less than the usual way forward.
+  assert.deepEqual([...flowOrder(['b', 'a'], { 'a\u0000b': 3, 'b\u0000a': 1 }).keys()], ['a', 'b']);
+  // Without Jira (or nothing known yet): the phases.
+  r = columnsFor({ tracker: 'github', tasks });
+  assert.deepEqual(r.columns.map((c) => c.id), ['todo', 'progress', 'review', 'done']);
+  assert.equal(r.columnOf.b, 'review');
+  assert.deepEqual(columnsFor({ tracker: 'jira', tasks: [tasks[1]] }).columns.map((c) => c.id), ['todo', 'progress', 'review', 'done']);
 });

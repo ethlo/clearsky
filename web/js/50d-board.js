@@ -1,6 +1,8 @@
-// Tasks: every chat that is a task as a card (GET /api/tasks, lib/tasks.mjs), in the tracker's
-// phases (To do, In progress, In review, In QA when the tracker has a QA status, Done) as columns: its ticket's status puts it there,
-// or its PR when it has no ticket. What the agent is doing (checks, review, fix…) is the chip.
+// Tasks: every chat that is a task as a card (GET /api/tasks, lib/tasks.mjs), in the tracker's own
+// columns: with Jira one per status of the projects on the board (in the workflow's order as
+// learned from ticket moves, or as you dragged the headers), else To do, In progress, In review,
+// Done. Its ticket's status puts a card there, or its PR when it has no ticket. What the agent is
+// doing (checks, review, fix…) is the chip.
 // Dragging a card to another column moves its ticket (Jira status, GitHub open/closed); the ⋯ menu
 // also lists the project's statuses and the agent's steps. Optionally in lanes by repo, ticket,
 // project or agent. The filter decides what shows: mine (chats you're in, here or in a terminal)
@@ -75,7 +77,7 @@ function renderBoard() {
   const d = boardData, box = $('#board');
   if (!d || $('#v-tasks').hidden) return;
   if (d.error) { box.innerHTML = `<div class="err">${esc(d.error)}</div>`; return; }
-  const f = boardFilter(), all = d.tasks || [], stages = d.phases || [];
+  const f = boardFilter(), all = d.tasks || [], stages = d.columns || [];
   const opts = (key, label) => {
     // What you picked stays in the menu even when no task has it any more, so you can see it and take it off.
     const vals = [...new Set([...all.map((t) => t[key]), f[key]].filter(Boolean))].sort();
@@ -92,15 +94,17 @@ function renderBoard() {
     ${Object.entries(f).some(([k, v]) => v !== BOARD_DEFAULT[k]) ? '<button type="button" class="qf-clear" data-bd-clear>Clear filters</button>' : ''}</div>`;
   const talks = boardTalks(d.talks || []);
   if (!all.length) { box.innerHTML = `${bar}<p class="hint bd-empty">No tasks yet. A chat started on a ticket or PR is a task; any other chat is a talk until you make it one. Start one with New task, or make one of your talks a task below.</p>${talks}`; return; }
-  const count = (id) => list.filter((t) => t.phase === id).length;
+  const count = (id) => list.filter((t) => t.column === id).length;
   const older = all.filter((t) => oldDone(t) && shown(t, { ...f, done: 'all' })).length;
   const where = d.tracker === 'github' ? 'GitHub' : d.tracker === 'jira' ? 'Jira' : 'the PR';
-  const tip = { todo: `Its ticket is to do in ${where}`, progress: `Its ticket is in progress in ${where}; without a ticket, no open PR yet`, review: `Its ticket is in a review status; without one, its PR is open`, verify: `Its ticket is in a QA, test or verify status in ${where}`, done: `Its ticket is done; without one, its PR is merged` };
-  const head = stages.map((s) => `<div class="bd-col-h" title="${esc(tip[s.id] || '')}"><span>${esc(s.label)}</span><b>${count(s.id)}</b>${s.id === 'done' && f.done === '' && older ? `<button type="button" class="linkish bd-older" data-bd-older title="Done more than a day ago">+${older} older</button>` : ''}</div>`).join('');
+  const tip = { todo: `Its ticket is to do in ${where}`, progress: `Its ticket is in progress in ${where}; without a ticket, no open PR yet`, review: `Its ticket is in a review status; without one, its PR is open`, done: `Its ticket is done; without one, its PR is merged` };
+  const firstDone = stages.find((s) => s.phase === 'done')?.id;
+  const colTip = (s) => (s.status ? `${s.status} in ${where}${s.phase === 'done' ? ', a done status' : s.phase === 'todo' ? ', a to do status' : ''}. Drag the header to move the column.` : tip[s.id] || '');
+  const head = stages.map((s) => `<div class="bd-col-h" data-col-h="${esc(s.id)}"${s.status ? ' draggable="true"' : ''} title="${esc(colTip(s))}"><span>${esc(s.label)}</span><b>${count(s.id)}</b>${s.id === firstDone && f.done === '' && older ? `<button type="button" class="linkish bd-older" data-bd-older title="Done more than a day ago">+${older} older</button>` : ''}</div>`).join('');
   const lanes = f.group ? [...new Set(list.map((t) => laneOf(t, f.group)))].sort((a, b) => (!a) - (!b) || a.localeCompare(b)) : [''];
   const body = lanes.map((lane) => {
     const mine = list.filter((t) => !f.group || laneOf(t, f.group) === lane);
-    const cells = stages.map((s) => `<div class="bd-cell" data-phase="${esc(s.id)}">${mine.filter((t) => t.phase === s.id).map(boardCard).join('')}</div>`).join('');
+    const cells = stages.map((s) => `<div class="bd-cell" data-col="${esc(s.id)}">${mine.filter((t) => t.column === s.id).map(boardCard).join('')}</div>`).join('');
     return `${f.group ? `<div class="bd-lane"><span>${esc(lane || `No ${BOARD_GROUPS[f.group].toLowerCase()}`)} <small>${mine.length}</small></span></div>` : ''}${cells}`;
   }).join('');
   box.innerHTML = `${bar}<div class="bd-scroll"><div class="bd" style="--cols:${stages.length}">${head}${body}</div></div>${list.length ? '' : '<p class="hint bd-empty">No tasks match this filter.</p>'}
@@ -137,8 +141,8 @@ $('#board').addEventListener('keydown', (e) => {
 $('#tasks-refresh').onclick = () => loadBoard();
 
 // ---------------------------------------------------------------- moving a task by hand
-// Drag a card to another column to move its ticket there (lib/tasks.mjs phaseMoveOf and
-// statusFor: the project's own status for that phase), or onto the bin to stop its chat. The ⋯
+// Drag a card to another column to move its ticket there (a Jira status column: that status; a
+// phase column: lib/tasks.mjs phaseMoveOf and statusFor), or onto the bin to stop its chat. The ⋯
 // menu (also for the keyboard and the phone) lists the project's statuses and the agent's steps
 // from the server's table (lib/tasks.mjs MOVES): a step to Ready asks whether to skip the
 // before-done check too; one to Working asks for a note for the chat. Every move waits 10 seconds
@@ -148,9 +152,17 @@ const MOVE_TEXT = { working: 'Working: send it back with a note', checks: 'Check
 const canMove = (from, to) => !!boardData?.moves?.[to]?.from?.includes(from);
 const targetsOf = (from) => Object.keys(boardData?.moves || {}).filter((to) => canMove(from, to));
 const taskById = (id) => (boardData?.tasks || []).find((t) => t.id === id);
-// Whether a card's ticket can go to a column (the same rule as lib/tasks.mjs phaseMoveOf).
-const phaseOk = (t, to) => !!t.ticketRef && t.phase !== to && !(t.ticketRef.startsWith('gh:') && (to === 'review' || to === 'verify'));
-const phaseLabel = (id) => (boardData?.phases || []).find((p) => p.id === id)?.label || id;
+// Whether a card's ticket can go to a column: a status its project has (or none known yet), or a
+// phase (the same rule as lib/tasks.mjs phaseMoveOf).
+const columnById = (id) => (boardData?.columns || []).find((c) => c.id === id);
+function columnOk(t, id) {
+  const c = columnById(id);
+  if (!c || !t.ticketRef || t.column === id) return false;
+  if (!c.status) return !(t.ticketRef.startsWith('gh:') && c.id === 'review');
+  const known = boardData?.statuses?.[t.ticket.split('-')[0]] || [];
+  return t.ticketRef.startsWith('issue:') && (!known.length || known.some((x) => x.name === c.status));
+}
+const phaseLabel = (id) => columnById(id)?.label || id;
 // The statuses a card's ticket can be moved to from its menu: its project's, as seen on tickets.
 function statusesOf(t) {
   if (!t.ticketRef) return [];
@@ -221,21 +233,42 @@ function queueMove(t, to, opts) {
 
 // Drag and drop.
 $('#board').addEventListener('dragstart', (e) => {
+  // A status column's header: drag it before another to put the columns in your order (saved).
+  const h = e.target.closest?.('[data-col-h][draggable="true"]');
+  if (h) {
+    e.dataTransfer.setData('text/plain', h.dataset.colH);
+    e.dataTransfer.effectAllowed = 'move';
+    h.classList.add('dragging');
+    for (const x of document.querySelectorAll('#board [data-col-h]')) x.classList.add(x !== h && columnById(x.dataset.colH)?.status ? 'drop-ok' : 'drop-no');
+    $('#board').dataset.draggingCol = h.dataset.colH;
+    return;
+  }
   const card = e.target.closest('[data-bd-task]'), t = card && taskById(card.dataset.bdTask);
   if (!t) return;
   e.dataTransfer.setData('text/plain', t.id);
   e.dataTransfer.effectAllowed = 'move';
   card.classList.add('dragging');
-  for (const cell of document.querySelectorAll('#board [data-phase]')) cell.classList.add(phaseOk(t, cell.dataset.phase) ? 'drop-ok' : 'drop-no');
+  for (const cell of document.querySelectorAll('#board [data-col]')) cell.classList.add(columnOk(t, cell.dataset.col) ? 'drop-ok' : 'drop-no');
   for (const bin of document.querySelectorAll('#board [data-stage="stop"]')) bin.classList.add(canMove(t.stage, 'stop') ? 'drop-ok' : 'drop-no');
   $('#board').dataset.dragging = t.id;
 });
 $('#board').addEventListener('dragend', () => {
   for (const el of document.querySelectorAll('#board .drop-ok, #board .drop-no, #board .drop-on, #board .dragging')) el.classList.remove('drop-ok', 'drop-no', 'drop-on', 'dragging');
   delete $('#board').dataset.dragging;
+  delete $('#board').dataset.draggingCol;
 });
+// Put column `from` where `to` is, and keep that order (POST /api/tasks/columns).
+async function moveColumn(from, to) {
+  const names = (boardData?.columns || []).filter((c) => c.status).map((c) => c.status);
+  const a = columnById(from)?.status, b = columnById(to)?.status;
+  if (!a || !b || a === b) return;
+  const rest = names.filter((n) => n !== a);
+  rest.splice(rest.indexOf(b) + (names.indexOf(a) < names.indexOf(b) ? 1 : 0), 0, a);
+  try { await post('/api/tasks/columns', { order: rest }); } catch (e) { boardToast(`Couldn't keep the order: ${esc(e.message)}`); }
+  loadBoard(true);
+}
 $('#board').addEventListener('dragover', (e) => {
-  const cell = e.target.closest('[data-phase].drop-ok, [data-stage].drop-ok');
+  const cell = e.target.closest('[data-col].drop-ok, [data-stage].drop-ok, [data-col-h].drop-ok');
   if (!cell) return;
   e.preventDefault();
   e.dataTransfer.dropEffect = 'move';
@@ -243,10 +276,12 @@ $('#board').addEventListener('dragover', (e) => {
   cell.classList.add('drop-on');
 });
 $('#board').addEventListener('drop', (e) => {
-  const cell = e.target.closest('[data-phase].drop-ok, [data-stage].drop-ok'), t = taskById($('#board').dataset.dragging || e.dataTransfer.getData('text/plain'));
+  const head = e.target.closest('[data-col-h].drop-ok');
+  if (head && $('#board').dataset.draggingCol) { e.preventDefault(); return moveColumn($('#board').dataset.draggingCol, head.dataset.colH); }
+  const cell = e.target.closest('[data-col].drop-ok, [data-stage].drop-ok'), t = taskById($('#board').dataset.dragging || e.dataTransfer.getData('text/plain'));
   if (!cell || !t) return;
   e.preventDefault();
-  if (cell.dataset.phase) queueTicketMove(t, { phase: cell.dataset.phase });
+  if (cell.dataset.col) { const c = columnById(cell.dataset.col); queueTicketMove(t, c?.status ? { status: c.status } : { phase: cell.dataset.col }); }
   else askMove(t, cell.dataset.stage);
 });
 
