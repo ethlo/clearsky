@@ -226,6 +226,8 @@ const DEMO_TASKS = [
     prs: [openPr('acme/payments-api', 491, { draft: true, ci: null })] },
   { id: 'demo-ops71-dash', jira: 'Code Review', title: 'OPS-71: Payments latency panel', status: 'waiting', repo: 'acme/ops-dashboards', ticket: 'OPS-71', age: 20, review: ready(),
     prs: [openPr('acme/ops-dashboards', 209, { ci: 'FAILURE' })] },
+  { id: 'demo-pay408-receipts', jira: 'In QA', title: 'PAY-408: Email receipts for refunds', status: 'closed', repo: 'acme/payments-api', ticket: 'PAY-408', age: 10, review: ready(),
+    prs: [{ repo: 'acme/payments-api', number: 486, url: 'https://github.com/acme/payments-api/pull/486', state: 'merged', mergedAt: ago(9) }] },
   { id: 'demo-web1290-promo', jira: 'Done', title: 'WEB-1290: Promo code banner', status: 'closed', repo: 'acme/web-shop', ticket: 'WEB-1290', age: 30, review: ready(),
     prs: [{ repo: 'acme/web-shop', number: 1299, url: 'https://github.com/acme/web-shop/pull/1299', state: 'merged', mergedAt: ago(28) }] },
   { id: 'demo-sched-deps', title: 'Weekly: bump dependencies', status: 'waiting', repo: 'acme/payments-api', ticket: null, age: 9, origin: 'schedule', review: ready(),
@@ -242,7 +244,10 @@ const demoTimeline = (id) => (id !== 'demo-pay412-refunds' ? [] : [
 ]);
 const demoMoved = new Map(); // id -> the stage you moved it to, while the demo runs
 const demoStatus = new Map(); // id -> the ticket status you moved it to
-const DEMO_STATUSES = [['To Do', 'new'], ['In Progress', 'indeterminate'], ['Blocked', 'indeterminate'], ['Code Review', 'indeterminate'], ['Done', 'done']];
+const DEMO_STATUSES = [['To Do', 'new'], ['In Progress', 'indeterminate'], ['Blocked', 'indeterminate'], ['Code Review', 'indeterminate'], ['In QA', 'indeterminate'], ['Done', 'done']];
+// Moves seen between the statuses, as Clearsky learns them, so the columns come in workflow order.
+const DEMO_FLOW = Object.fromEntries(['PAY', 'WEB', 'OPS'].map((p) => [p, { 'To Do\u0000In Progress': 6, 'In Progress\u0000Blocked': 1, 'Blocked\u0000In Progress': 1,
+  'In Progress\u0000Code Review': 5, 'Code Review\u0000In Progress': 1, 'Code Review\u0000In QA': 4, 'In QA\u0000Done': 3 }]));
 const demoStatuses = () => Object.fromEntries(['PAY', 'WEB', 'OPS'].map((p) => [p, DEMO_STATUSES.map(([name, category]) => ({ name, category }))]));
 async function demoTask(d) {
   const { stageOf, chipOf, mergedAtOf, phaseOf } = await import('../../lib/tasks.mjs');
@@ -251,14 +256,16 @@ async function demoTask(d) {
   const status = demoStatus.get(d.id) || d.jira || null;
   const ticket = status ? { tracker: 'jira', status, category: DEMO_STATUSES.find(([n]) => n === status)?.[1] } : null;
   return { id: d.id, title: d.title, status: d.status, updatedAt: ago(d.age || 0.5), cwd: `~/dev/${d.repo}`, agent: d.agent || 'copilot', stage, chip: chipOf(t, stage), repo: d.repo, ticket: d.ticket, prs: t.prs, mergedAt: mergedAtOf(t.prs),
-    phase: phaseOf({ ticket, prs: t.prs }), ticketRef: d.ticket ? `issue:${d.ticket}` : null, ticketStatus: status,
+    phase: phaseOf({ ticket, prs: t.prs }), ticketRef: d.ticket ? `issue:${d.ticket}` : null, ticketStatus: status, ticketCategory: ticket?.category || null,
     origin: d.origin || 'here', review: d.review ? { ...d.review, change: d.review.changeId.slice(0, 8), atLimit: !!d.review.limitAt } : null, check: t.check };
 }
-export async function tasks() {
-  const { STAGES, MOVES, PHASES } = await import('../../lib/tasks.mjs');
+export async function tasks({ order = [] } = {}) {
+  const { STAGES, MOVES, columnsFor } = await import('../../lib/tasks.mjs');
   const talks = [{ id: 'demo-talk-cache', title: 'How does the FX cache expire?', updatedAt: ago(2), status: 'waiting', cwd: '~/dev/acme/payments-api' },
     { id: 'demo-talk-oncall', title: 'Summarise last night\'s alerts', updatedAt: ago(20), status: 'closed', cwd: '~/dev/acme/ops-dashboards' }];
-  return { tasks: await Promise.all(DEMO_TASKS.map(demoTask)), talks, stages: STAGES, moves: MOVES, phases: PHASES, statuses: demoStatuses(), tracker: 'jira' };
+  const tasks = await Promise.all(DEMO_TASKS.map(demoTask)), statuses = demoStatuses();
+  const { columns, columnOf } = columnsFor({ tracker: 'jira', tasks, statuses, order, flow: DEMO_FLOW });
+  return { tasks: tasks.map((t) => ({ ...t, column: columnOf[t.id] })), talks, stages: STAGES, moves: MOVES, columns, statuses, tracker: 'jira' };
 }
 // A move on the board in the demo: checked with the real table, then just shown.
 export async function move(id, { from, to }) {

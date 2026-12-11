@@ -21,7 +21,7 @@ const READS = {
   '/api/actions': ['actions'], '/api/agent-log': ['writes'], '/api/attention': ['lastPoll', 'dataVersion', 'items'], '/api/branches': ['branches'],
   '/api/builds': ['repos', 'checkedAt'], '/api/copilot': ['available', 'cwd', 'skills', 'agent', 'agents', 'commands'],
   '/api/copilot/chat': ['running', 'busy', 'sandboxed'], '/api/copilot/checkpoints': ['checkpoints', 'busy'], '/api/copilot/files': ['files'], '/api/copilot/jobs': ['jobs', 'watchdog'],
-  '/api/copilot/links': ['links', 'live', 'actions', 'tasks', 'kinds'], '/api/tasks': ['tasks', 'talks', 'stages', 'moves'], '/api/copilot/map': ['chats'], '/api/copilot/memory': ['path', 'text', 'max'],
+  '/api/copilot/links': ['links', 'live', 'actions', 'tasks', 'kinds'], '/api/tasks': ['tasks', 'talks', 'stages', 'moves', 'columns'], '/api/copilot/map': ['chats'], '/api/copilot/memory': ['path', 'text', 'max'],
   '/api/copilot/sessions': ['cwd', 'sessions'], '/api/copilot/usage': ['total', 'today', 'week', 'month'], '/api/dismissed': ['dismissed', 'muted'],
   '/api/doctor': ['checks', 'ready', 'platform', 'tracker'], '/api/handoffs': ['handoffs', 'sandbox'], '/api/jira/projects': ['projects', 'starred'],
   '/api/jira/starred': ['starred'], '/api/links': ['groups'], '/api/modules': ['modules'], '/api/notifications/log': ['log', 'pollMinutes'],
@@ -44,7 +44,7 @@ const WRITES = ['/api/calendar/hidden', '/api/copilot', '/api/copilot/attach', '
   '/api/dismiss', '/api/handoffs', '/api/jira/star', '/api/links', '/api/links/import', '/api/login/github', '/api/login/jira', '/api/mute', '/api/open',
   '/api/plugins/add', '/api/plugins/check', '/api/plugins/preview', '/api/plugins/remove', '/api/plugins/update', '/api/pr/merge', '/api/push/test', '/api/pr/request-review',
   '/api/read', '/api/restart', '/api/schedules', '/api/settings', '/api/team/join', '/api/team/scaffold', '/api/vm/close', '/api/vm/open', '/api/vm/stop', '/api/vms/image-cache/purge',
-  '/api/source/github/login', '/api/source/github/logins', '/api/tasks/demo-pay412-refunds/move'];
+  '/api/source/github/login', '/api/source/github/logins', '/api/tasks/demo-pay412-refunds/move', '/api/tasks/columns'];
 
 const port = 17300 + Math.floor(Math.random() * 400);
 const base = `http://127.0.0.1:${port}`;
@@ -132,6 +132,16 @@ test('a task moves only where the moves table allows', async () => {
   assert.equal(ok.status, 200);
   const t = (await (await fetch(`${base}/api/tasks`)).json()).tasks.find((x) => x.id === 'demo-pay412-refunds');
   assert.equal(t.stage, 'ready');
+});
+
+test('the board\'s columns are the demo statuses, and keep the order you drag them in', async () => {
+  const cols = async () => (await (await fetch(`${base}/api/tasks`)).json()).columns.map((c) => c.label);
+  assert.deepEqual(await cols(), ['To Do', 'In Progress', 'Code Review', 'In QA', 'Blocked', 'Done']);
+  const put = (order) => fetch(`${base}/api/tasks/columns`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-clearsky-token': csrf }, body: JSON.stringify({ order }) });
+  assert.equal((await put('nope')).status, 400);
+  assert.equal((await put(['To Do', 'Blocked', 'In Progress', 'Code Review', 'In QA', 'Done'])).status, 200);
+  assert.deepEqual(await cols(), ['To Do', 'Blocked', 'In Progress', 'Code Review', 'In QA', 'Done']);
+  await put([]);
 });
 
 test('a chat can be made a task or a talk', async () => {
