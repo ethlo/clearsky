@@ -242,11 +242,12 @@ function looked() {
 }
 // Leaving the page counts as having looked; what arrives while you're away gets a dot.
 document.addEventListener('visibilitychange', () => { if (document.hidden) looked(); else { renderToday(); title(); } });
-// Coming back to the window: PR states change fast (a review, a merge, CI), so GitHub is checked
-// again then when it's over a minute old.
+// Coming back to the window: PR states change fast (a review, a merge, CI), so GitHub is asked
+// again then when it's over two minutes old. Not forced: the server hands every window the same
+// answer, and only fetches anew when its own copy is old (each fetch spends GitHub's budget).
 const backToWindow = () => {
   const at = Date.parse(state.github?.fetchedAt || 0);
-  if (!document.hidden && !loading.has('github') && Date.now() - at > 60_000) loadSource('github', true);
+  if (!document.hidden && !loading.has('github') && Date.now() - at > 120_000) loadSource('github', false);
 };
 document.addEventListener('visibilitychange', backToWindow);
 window.addEventListener('focus', backToWindow);
@@ -480,6 +481,7 @@ setInterval(() => { if (!document.hidden) drawVpn(); }, 60_000);
 async function drawLogins(now) {
   let d = null;
   try { d = await (await fetch(`/api/logins${now ? '?now' : ''}`, { cache: 'no-store' })).json(); } catch { return; }
+  drawRate(d.github);
   const el = document.getElementById('login-alert');
   if (!el) return;
   const list = d.problems || [];
@@ -489,6 +491,23 @@ async function drawLogins(now) {
   el.href = `/settings#plugins/${encodeURIComponent(one.page)}`;
   el.title = `${list.map((p) => `${p.label}: ${p.why}`).join('\n')}\nNothing new comes in from ${list.length === 1 ? 'it' : 'them'} until you log in again.`;
   el.innerHTML = `<span class="la-dot"></span><span class="la-t">${list.length === 1 ? `${esc(one.label)} ${esc(one.why)}` : `${list.length} logins need you`}</span><span class="la-go">Log in</span>`;
+}
+// GitHub's rate limit (lib/github-rate.mjs): a red line while Clearsky waits for it to reset, an
+// amber one while it runs low (refreshes then slow down). The numbers are on the Usage page.
+let githubRate = null;
+const RATE_NAMES = { graphql: 'GraphQL points', core: 'REST calls', search: 'searches' };
+function rateText(b) { return `${b.remaining.toLocaleString()} of ${b.limit.toLocaleString()} ${RATE_NAMES[b.resource] || b.resource} left${b.reset ? `, renews ${hm(new Date(b.reset))}` : ''}`; }
+function drawRate(r) {
+  githubRate = r || null;
+  const el = document.getElementById('rate-alert');
+  if (!el) return;
+  el.hidden = !r?.paused && !r?.low;
+  if (el.hidden) return;
+  el.classList.toggle('warn', !r.paused);
+  el.title = [r.paused ? `${r.paused.why}. Clearsky asks GitHub nothing until ${hm(new Date(r.paused.until))}; until then you see what it had.` : 'GitHub refreshes slow down to every 15 minutes until the budget renews.',
+    ...r.budgets.map(rateText), 'Your chats\' own gh and Copilot calls use the same budget.'].join('\n');
+  el.innerHTML = `<span class="la-dot"></span><span class="la-t">${r.paused ? `GitHub paused until ${esc(hm(new Date(r.paused.until)))}` : 'GitHub budget running low'}</span>`;
+  if (typeof renderUsage === 'function') renderUsage();
 }
 drawLogins();
 setInterval(() => { if (!document.hidden) drawLogins(); }, 60_000);

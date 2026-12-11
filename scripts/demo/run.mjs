@@ -25,11 +25,14 @@ if (ghIssues) useGitHubIssues();
 process.env.TZ ||= 'Europe/Oslo'; // the demo's clock, for Clearsky and the made-up meetings alike
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.argv[2]) || 7790;
+let demoBudget = 3620;
 
 const fake = createServer(async (req, res) => {
   let body = '';
   for await (const c of req) body += c;
-  const send = (o, type = 'application/json') => { res.writeHead(200, { 'Content-Type': type }); res.end(typeof o === 'string' ? o : JSON.stringify(o)); };
+  // GitHub's answers say what is left of the hour's budget (Usage → GitHub API).
+  const rate = req.url.endsWith('/graphql') ? { 'x-ratelimit-resource': 'graphql', 'x-ratelimit-limit': '5000', 'x-ratelimit-remaining': String(demoBudget = Math.max(0, demoBudget - 2)), 'x-ratelimit-reset': String(Math.floor(Date.now() / 36e5 + 1) * 3600) } : {};
+  const send = (o, type = 'application/json') => { res.writeHead(200, { 'Content-Type': type, ...rate }); res.end(typeof o === 'string' ? o : JSON.stringify(o)); };
   const q = body ? JSON.parse(body).query || '' : '';
   if (req.url === '/graphql') {
     if (q.includes('defaultBranchRef')) {
