@@ -171,7 +171,7 @@
     <label class="tick"><input type="checkbox" id="scaf-links"> Include my work links</label>
     <div class="row"><button class="secondary" id="scaf-go" type="button">Make it</button><span class="msg" id="scaf-msg"></span></div>
     <pre id="scaf-out" class="hint" hidden></pre>
-    <h3>Set-up check<span class="more">Checks gh, acli, the agent, the sandbox and a calendar, and says how to get what's missing. In a terminal: <code>clearsky doctor</code>.</span></h3>
+    <h3>Set-up check<span class="more">Checks gh, twg, the agent, the sandbox and a calendar, and says how to get what's missing. In a terminal: <code>clearsky doctor</code>.</span></h3>
     <p class="hint">See what this machine has on <a href="/welcome">the welcome page</a>.</p>
     <h3>Demo<span class="more">For showing Clearsky to others without your own work on screen. Nothing of yours is read or shown. It stops when you click Leave demo in its menu.</span></h3>
     <p class="hint">Clearsky with made-up data, in a new tab.</p>
@@ -217,7 +217,10 @@
         <button id="jira-login">Log in to Atlassian</button>
         <span class="msg" id="jira-msg"></span>
       </div>
-      <p class="hint">Logs in with the Atlassian CLI, in your browser.<span class="more">It runs <code>acli jira auth login --web</code>. Clearsky stores no Jira credentials.</span></p>
+      <p class="hint">Logs in with Atlassian's Teamwork Graph CLI (twg), in your browser.<span class="more">It runs <code>twg login</code>, where you pick your site and accept. twg keeps the login; Clearsky stores no Jira credentials. Install twg with <code>curl -fsSL --retry 2 https://teamwork-graph.atlassian.com/cli/install | bash</code>.</span></p>
+      <label for="JIRA_SITE">Jira site (optional)<span class="more">Only if your twg login sees several sites: like <code>acme</code> or <code>acme.atlassian.net</code>. Empty: the site you picked at login.</span></label>
+      <input id="JIRA_SITE" data-key="JIRA_SITE" placeholder="the site picked at login" spellcheck="false">
+      <div class="row"><button class="save" data-keys="JIRA_SITE">Save</button><span class="msg"></span></div>
       <label for="JIRA_STARRED_PROJECTS">Starred projects<span class="more">The projects on the <a href="/#versions">Versions</a> page, where you pick a fix version and see its tickets by status. You can also star them there with <b>☆ Projects</b>.</span></label>
       <input id="JIRA_STARRED_PROJECTS" data-key="JIRA_STARRED_PROJECTS" data-pick="jira">
       <div class="row"><button class="save" data-keys="JIRA_STARRED_PROJECTS">Save</button><span class="msg"></span></div>
@@ -547,9 +550,10 @@ function render(s) {
 
   const j = s.jira;
   setStatus('jira', j.cli === 'logged-in' ? true : j.cli === 'missing' ? 'bad' : false,
-    j.cli === 'logged-in' ? 'connected' : j.cli === 'missing' ? 'acli missing' : 'not connected');
-  $('#jira-detail').textContent = j.cli === 'logged-in' ? `acli is logged in${j.site ? ` to ${j.site}` : ''}.`
-    : j.cli === 'missing' ? 'The Atlassian CLI (acli) is not installed.' : 'acli is not logged in.';
+    j.cli === 'logged-in' ? 'connected' : j.cli === 'missing' ? 'twg missing' : 'not connected');
+  $('#jira-detail').textContent = j.cli === 'logged-in' ? `twg is logged in${j.site ? ` to ${j.site}` : ''}.`
+    : j.cli === 'missing' ? 'Atlassian\'s Teamwork Graph CLI (twg) is not installed.' : 'twg is not logged in.';
+  $('#JIRA_SITE').value = j.siteSet || '';
   $('#jira-login').hidden = j.cli === 'missing';
   $('#jira-login').textContent = j.cli === 'logged-in' ? 'Log in again' : 'Log in to Atlassian';
   $('#jira-login').className = j.cli === 'logged-in' ? 'secondary' : '';
