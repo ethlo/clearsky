@@ -169,6 +169,17 @@ function statusesOf(t) {
   if (t.ticketRef.startsWith('gh:')) return t.phase === 'done' ? [{ name: 'Open', label: 'Reopen' }] : [{ name: 'Closed', label: 'Close as done' }];
   return (boardData?.statuses?.[t.ticket.split('-')[0]] || []).filter((x) => x.name !== t.ticketStatus).map((x) => ({ name: x.name, label: x.name }));
 }
+// When a plugin can ask Jira (twg), the menu lists the moves Jira allows from the ticket's status
+// now, by their names, instead of the statuses seen on tickets.
+async function allowedMoves(t, m) {
+  let r;
+  try { r = await (await fetch(`/api/tasks/transitions?key=${encodeURIComponent(t.ticket)}`)).json(); } catch { return; }
+  const box = m.querySelector('.bd-menu-st');
+  if (!box || !m.isConnected || !Array.isArray(r?.transitions)) return;
+  const list = r.transitions.filter((x) => x.to && x.to !== t.ticketStatus);
+  box.innerHTML = list.map((x) => `<button type="button" role="menuitem" data-bd-status="${esc(x.to)}"${x.name !== x.to ? ` title="${esc(x.name)}"` : ''}>${esc(x.to)}</button>`).join('')
+    || '<p class="hint">Jira allows no move from here.</p>';
+}
 // A ticket move: to a column (`phase`) or to a status from the menu. 10 seconds with Undo, as other moves.
 function queueTicketMove(t, { phase = null, status = null }) {
   const what = status || phaseLabel(phase);
@@ -296,10 +307,11 @@ $('#board').addEventListener('click', (e) => {
   m.className = 'bd-menu';
   m.setAttribute('role', 'menu');
   m.innerHTML = `<button type="button" role="menuitem" data-bd-act="open">Open the chat</button><button type="button" role="menuitem" data-bd-act="say">Send it a message…</button><button type="button" role="menuitem" data-bd-act="rounds">Rounds and checks</button>
-    ${t?.ticketRef ? `<div class="bd-menu-h">Move ${esc(t.ticketRef.startsWith('gh:') ? 'the issue' : t.ticket)} to…</div>${statusesOf(t).map((x) => `<button type="button" role="menuitem" data-bd-status="${esc(x.name)}">${esc(x.label)}</button>`).join('') || '<p class="hint">No other status seen for this project yet: drag the card to a column.</p>'}` : ''}
+    ${t?.ticketRef ? `<div class="bd-menu-h">Move ${esc(t.ticketRef.startsWith('gh:') ? 'the issue' : t.ticket)} to…</div><div class="bd-menu-st">${statusesOf(t).map((x) => `<button type="button" role="menuitem" data-bd-status="${esc(x.name)}">${esc(x.label)}</button>`).join('') || '<p class="hint">No other status seen for this project yet: drag the card to a column.</p>'}</div>` : ''}
     <div class="bd-menu-h">Agent</div>${list.length ? list.map((to) => `<button type="button" role="menuitem" data-bd-to="${to}">${esc(MOVE_TEXT[to] || to)}</button>`).join('') : '<p class="hint">Nothing for the agent from here.</p>'}`;
   b.closest('.bd-card').append(m);
   m.querySelector('button')?.focus();
+  if (t?.ticketRef?.startsWith('issue:')) allowedMoves(t, m);
   m.addEventListener('click', (ev) => {
     const to = ev.target.closest('[data-bd-to]')?.dataset.bdTo, act = ev.target.closest('[data-bd-act]')?.dataset.bdAct, status = ev.target.closest('[data-bd-status]')?.dataset.bdStatus;
     if (!to && !act && !status) return;
