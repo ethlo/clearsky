@@ -8,7 +8,7 @@ Website, with a getting started guide: **https://clearsky.ethlo.com** (built fro
 
 Just want to look? With Node 22, `npx github:ethlo/clearsky try` opens Clearsky with a made-up company: nothing to install, no logins, and Ctrl+C removes it.
 
-You need [Node 22+](https://nodejs.org) and git. For real data you also want the [GitHub CLI](https://cli.github.com) and, if you use Jira, the [Atlassian CLI](https://developer.atlassian.com/cloud/acli/guides/install-acli/). Linux, macOS and Windows all work; on Windows Clearsky runs in WSL2 (Ubuntu) and you use it from your Windows browser, see [Clearsky on Windows](docs/windows.md).
+You need [Node 22+](https://nodejs.org) and git. For real data you also want the [GitHub CLI](https://cli.github.com) and, if you use Jira, Atlassian's [Teamwork Graph CLI](https://developer.atlassian.com/cloud/twg-cli/) (`twg`). Linux, macOS and Windows all work; on Windows Clearsky runs in WSL2 (Ubuntu) and you use it from your Windows browser, see [Clearsky on Windows](docs/windows.md).
 
 ```sh
 git clone https://github.com/ethlo/clearsky && cd clearsky
@@ -82,7 +82,7 @@ The welcome page (`/welcome`) shows what this machine has (Node, git, gh, the CL
 
 - **GitHub:** nothing, if you're logged in with the GitHub CLI (`gh auth login`); Clearsky then uses `gh auth token`. Otherwise a fine-grained token with read access to Pull requests, Issues, Contents and Metadata on your work org. A classic token with `repo` scope also works. If your org uses SSO, authorize the token for it.
 - **Tickets:** Jira, GitHub Issues, or no tracker (Settings → General → Tickets live in; see [Where your tickets live](docs/trackers.md)). Chats use one `ticket view|comment|move|new` command for any of them.
-- **Jira** (if you picked it): no token in Clearsky. All Jira calls go through `acli` (`acli jira auth login --web`), so it uses whatever account `acli jira auth` is logged in as.
+- **Jira** (if you picked it): no token in Clearsky. Clearsky reads and moves tickets through Atlassian's Teamwork Graph CLI (`twg login`, a browser login), so it uses whatever account twg is logged in as. Set `JIRA_SITE` only if that login sees several sites. Chats still change Jira through `acli` (`acli jira auth login --web`) until their door moves to twg too.
 - **Google Calendar (optional), either or both ways.** When both are set up, their meetings are merged, and if one fails the other still shows:
   - **GNOME Online Accounts:** add your work Google account under Settings → Online Accounts with Calendar switched on, and set `CALENDAR_EMAIL`. Clearsky reads the calendar Evolution syncs locally, from its SQLite cache via `node:sqlite`, so it needs no login of its own. To include more calendars (a family or personal one), add that Google account in Online Accounts with only Calendar on, then tick the calendar in Clearsky's Settings (saved as `EVOLUTION_CALENDARS`). On a shared calendar like "Family", events only take your free time when you organise or are invited to them, or when one of your names (`CALENDAR_MY_NAMES`, say `Alex`) is in the title; the rest show greyed in the agenda. Holiday and birthday calendars are never picked automatically.
   - **Today's schedule** under Now / Next shows the day as a timeline: meetings as blocks (overlaps on their own line), your free slot in green, the rest of the workday, and a line for now. Hover over a meeting for its details (time, place, organizer, link, description); click to keep them open. The calendar names below the timeline hide or show each one (saved as `CALENDAR_HIDDEN`); a hidden calendar doesn't take your time either.
@@ -93,7 +93,7 @@ The welcome page (`/welcome`) shows what this machine has (Node, git, gh, the CL
 - **Confluence (optional, no token):** `clearsky add confluence` lets agent chats search and read Confluence with `confluence …`, read only, through Atlassian's MCP server. You log in from Settings in your browser; Clearsky registers itself as a client, so there's no app or token to create. Jira stays on `acli`. See [clearsky-confluence](plugins/clearsky-confluence/README.md).
 - **Jira fix versions and transitions (optional, no token):** acli can't set a ticket's fix versions or list the moves a ticket allows, so `clearsky add jira-versions --trust` gives chats `jira-versions add 1.7.0 ABC-1 ABC-2`, `jira-versions remove …` and `jira-versions transitions ABC-1`, through Atlassian's Teamwork Graph CLI (`twg`) with your browser login; the Tasks board's ⋯ menu then lists the moves Jira allows. Each change asks you once in the chat, showing every ticket before and after; it writes nothing else in Jira. See [clearsky-jira-versions](plugins/clearsky-jira-versions/README.md).
 
-The Settings page (`/settings`) runs `gh auth login --web` and `acli jira auth login --web` for you. When a login runs out or is missing (GitHub, Jira, a plugin's), a red line at the top of the menu says so on every page, and links to the Settings page that logs it in again. Pasted tokens and URLs are written to `~/.config/clearsky/.env` (mode 600) and never shown back. The page only listens on 127.0.0.1, and changes need a per-run token, so other websites can't use it. The config is read from `./.env`, then the repo's `.env`, then `~/.config/clearsky/.env`. Real environment variables override all of them.
+The Settings page (`/settings`) runs `gh auth login --web` and `twg login` for you. When a login runs out or is missing (GitHub, Jira, a plugin's), a red line at the top of the menu says so on every page, and links to the Settings page that logs it in again. Pasted tokens and URLs are written to `~/.config/clearsky/.env` (mode 600) and never shown back. The page only listens on 127.0.0.1, and changes need a per-run token, so other websites can't use it. The config is read from `./.env`, then the repo's `.env`, then `~/.config/clearsky/.env`. Real environment variables override all of them.
 
 ### Team packs
 
@@ -109,7 +109,7 @@ clearsky restart      # restart right away (chats carry on afterwards)
 clearsky              # Markdown summary in the terminal
 clearsky --json       # everything as JSON, for scripts and agents
 clearsky standup      # stand-up summary (add --json for the data)
-clearsky jira-debug   # raw acli output, if Jira data looks wrong
+clearsky jira-debug   # raw twg output, if Jira data looks wrong
 ```
 
 The page has a menu on the left and one work area beside it:
@@ -254,10 +254,10 @@ Then ask "triage my work" or "review my queue".
 ## Notes
 
 - **Now / Next** treats back-to-back meetings (under 5 minutes apart) as one busy block and counts free time until the next meeting or `CLEARSKY_WORKDAY_END`. It then picks tasks in this order: PRs ready to merge, fresh mentions, reviews (re-reviews and small ones first), your blocked PRs, and tickets in progress. A task is picked only if its rough time estimate fits.
-- With Jira, data comes from `acli jira workitem search --json` and `acli jira workitem view <KEY> --fields comment --json`. `comment list` is not used, because it flattens comments to plain text and drops @mentions. Each candidate issue costs one `acli` call, run 4 at a time, and at most 40 issues are checked.
+- With Jira, data comes from `twg jira workitem query --jql … --fields …` and `twg jira workitem get <KEY> --comments` (comments keep their rich-text bodies and @mentions), with `-o json`; Tasks board moves use `twg jira workitem transition`.
 - Jira mentions are found with `comment ~ currentUser()` over the last 14 days. Each match is then confirmed by finding your account id in a mention in the comment's rich text. Mentions stay listed for the whole window; Jira's "seen" state isn't available. You can override the search with `JIRA_MENTIONS_JQL`.
 - The server listens on 127.0.0.1 only and caches results for 2 minutes. Use the Refresh button to force a fetch.
-- `npm test` runs the tests against a mocked GitHub and Slack, plus a fake `acli`.
+- `npm test` runs the tests against a mocked GitHub and Slack, plus a fake `twg` and `acli`.
 - Before publishing a fork or a team pack, `node scripts/leak-check.mjs` (add `--history` for every past version) looks for real tokens, email addresses, home folders and words of your own listed in `~/.config/clearsky/private-words.txt`.
 
 ## License

@@ -106,11 +106,11 @@ test('review --ticket takes a GitHub issue as written', () => {
   assert.match(parseReviewArgs(['--ticket', 'nope']).error, /owner\/name#12/);
 });
 
-test('doctor: acli is only recommended when Jira is the tracker', async () => {
+test('doctor: twg is only recommended when Jira is the tracker', async () => {
   const run = async () => ({ ok: false, missing: true, out: '' });
   const base = { platform: 'linux', env: {}, has: () => true, srt: async () => true, run };
-  const jira = (await checks({ ...base, tracker: 'jira' })).find((c) => c.id === 'acli');
-  const gh = (await checks({ ...base, tracker: 'github' })).find((c) => c.id === 'acli');
+  const jira = (await checks({ ...base, tracker: 'jira' })).find((c) => c.id === 'twg');
+  const gh = (await checks({ ...base, tracker: 'github' })).find((c) => c.id === 'twg');
   assert.equal(jira.need, 'recommended');
   assert.ok(jira.fix);
   assert.equal(gh.need, 'optional');

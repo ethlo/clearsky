@@ -103,9 +103,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.a
     await appCommand();
   } else if (args[0] === 'login' && ['jira', 'github'].includes(args[1])) {
     // The Settings logins, in this terminal: same browser handling (Windows browser under WSL).
-    const [bin, argv] = args[1] === 'jira' ? [config.jira.acli || 'acli', ['jira', 'auth', 'login', '--web']] : ['gh', ['auth', 'login', '--web', '--hostname', 'github.com', '--git-protocol', 'https']];
+    const [bin, argv] = args[1] === 'jira' ? [config.jira.twg, ['login', ...(config.jira.site ? ['--site', config.jira.site] : [])]] : ['gh', ['auth', 'login', '--web', '--hostname', 'github.com', '--git-protocol', 'https']];
     const code = await new Promise((done) => spawn(bin, argv, { stdio: 'inherit', env: loginEnv() }).on('exit', done).on('error', (e) => { console.error(`clearsky: ${e.code === 'ENOENT' ? `${bin} is not installed` : e.message}`); done(1); }));
-    if (code && args[1] === 'jira') console.error('\nIf acli said "authentication failed" before any browser opened: run `acli jira auth logout` and try again; `clearsky doctor` says what this machine is missing for the browser.');
+    if (code && args[1] === 'jira') console.error('\nIf twg found no browser, open the page it printed yourself; `twg doctor` and `clearsky doctor` say what this machine is missing.');
     process.exitCode = code || 0;
   } else if (args[0] === 'docker') {
     const p = args.indexOf('--port');

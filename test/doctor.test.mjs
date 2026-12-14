@@ -8,10 +8,11 @@ const fakeRun = (answers) => async (cmd, args) => answers[`${cmd} ${args.join(' 
 test('a machine with everything is ready, and says who is logged in', async () => {
   const list = await checks({ platform: 'linux', env: {}, nodeVersion: '22.4.0', has: () => true, srt: async () => true, calendars: () => [{}], browser: () => '/usr/bin/chromium',
     copilotBin: '/usr/bin/copilot',
-    run: fakeRun({ 'gh auth status': { ok: true, out: 'github.com\n  ✓ Logged in to github.com account alex (keyring)' }, 'acli jira auth status': { ok: true, out: '✓ Authenticated\n  Site: acme.atlassian.net' } }) });
+    run: fakeRun({ 'gh auth status': { ok: true, out: 'github.com\n  ✓ Logged in to github.com account alex (keyring)' }, 'acli jira auth status': { ok: true, out: '✓ Authenticated\n  Site: acme.atlassian.net' },
+      'twg auth profile list -o json': { ok: true, out: '{"profiles":[{"name":"default","site":"acme.atlassian.net"}]}' } }) });
   assert.ok(ready(list));
   assert.match(list.find((c) => c.id === 'gh').detail, /alex/);
-  assert.match(list.find((c) => c.id === 'acli').detail, /acme\.atlassian\.net/);
+  assert.match(list.find((c) => c.id === 'twg').detail, /acme\.atlassian\.net/);
   assert.ok(list.every((c) => c.ok));
 });
 
@@ -38,8 +39,8 @@ test('a logged-out gh offers the login instead of an install', async () => {
   assert.equal(gh.fix, undefined);
 });
 
-test('organizations and the Jira site come from the gh and acli logins', async () => {
-  const s = await suggestions({ run: fakeRun({ 'gh api user/orgs --jq .[].login': { ok: true, out: 'acme\nacme-labs\n' }, 'acli jira auth status': { ok: true, out: 'Site: acme.atlassian.net' } }) });
+test('organizations and the Jira site come from the gh and twg logins', async () => {
+  const s = await suggestions({ run: fakeRun({ 'gh api user/orgs --jq .[].login': { ok: true, out: 'acme\nacme-labs\n' }, 'twg auth profile list -o json': { ok: true, out: '{"profiles":[{"site":"acme.atlassian.net"}]}' } }) });
   assert.deepEqual(s, { orgs: ['acme', 'acme-labs'], jiraSite: 'acme.atlassian.net' });
 });
 
