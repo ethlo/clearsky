@@ -21,16 +21,17 @@ const PAGES = [
   { src: 'docs/trackers.md', out: 'docs/trackers.html' },
   { src: 'docs/agents.md', out: 'docs/agents.html' },
   { src: 'docs/architecture.md', out: 'docs/architecture.html' },
+  { src: 'docs/sandbox.md', out: 'docs/sandbox.html' },
   { src: 'docs/plugins.md', out: 'docs/plugins.html' },
   { src: 'docs/team-pack.md', out: 'docs/team-pack.html' },
   { src: 'docs/windows.md', out: 'docs/windows.html' },
 ];
-const FILES = ['docs/architecture.svg']; // copied as they are, for the pages above
+const FILES = ['docs/architecture.svg', 'docs/fences.svg', 'docs/vm-command.svg', 'docs/one-way-out.svg']; // copied as they are, for the pages above
 
 const MENU = [
   ['Start', [['Getting started', 'getting-started.html'], ['On Windows', 'docs/windows.html'], ['Guide', 'guide.html']]],
   ['Your tools', [['Where your tickets live', 'docs/trackers.html'], ['The agent behind your chats', 'docs/agents.html']]],
-  ['Design docs', [['How Clearsky works', 'docs/architecture.html'], ['Plugins', 'docs/plugins.html'], ['Team packs', 'docs/team-pack.html']]],
+  ['Design docs', [['How Clearsky works', 'docs/architecture.html'], ['Sandbox, VM and Docker', 'docs/sandbox.html'], ['Plugins', 'docs/plugins.html'], ['Team packs', 'docs/team-pack.html']]],
 ];
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
