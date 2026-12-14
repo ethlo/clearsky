@@ -31,12 +31,12 @@ const READS = {
   '/api/vms': ['limit', 'running', 'waiting', 'vms'], '/api/logins': ['problems'], '/api/vpn': ['known', 'up'], '/api/work': ['generatedAt', 'plan', 'summary', 'github', 'jira'],
   // Routes with a name in the path.
   '/api/source/github': ['login', 'reviewRequested', 'myPrs'], '/api/issue/OPS-1': ['key', 'summary', 'status'], '/api/issue/OPS-1/prs': ['key', 'prs'],
-  '/api/copilot/sessions/abcdefgh': ['id', 'cwd'],
+  '/api/copilot/sessions/abcdefgh': ['id', 'cwd'], '/api/tasks/transitions?key=OPS-1': ['transitions'],
 };
 
 // Reads that need to be told what to read: without it they say so, and don't fall over.
 const NEEDS = { '/api/copilot/change': 400, '/api/copilot/file': 404, '/api/copilot/job-log': 404, '/api/copilot/outputs': 400, '/api/jira/version': 400, '/api/jira/versions': 400,
-  '/api/pr': 400, '/api/pr/reviewers': 400, '/api/source/nope': 404, '/api/tasks/abcdefgh': 404, '/api/nope': 404, '/nope': 404 };
+  '/api/pr': 400, '/api/pr/reviewers': 400, '/api/source/nope': 404, '/api/tasks/abcdefgh': 404, '/api/tasks/transitions': 400, '/api/nope': 404, '/nope': 404 };
 
 // Changes: POST only, and only with the page's token.
 const WRITES = ['/api/calendar/hidden', '/api/copilot', '/api/copilot/attach', '/api/copilot/close', '/api/copilot/folders', '/api/copilot/jobs/stop',
