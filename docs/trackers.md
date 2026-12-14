@@ -4,7 +4,7 @@ Clearsky works with **Jira**, with **GitHub Issues**, or with **no issue tracker
 
 | | Jira | GitHub Issues | No tracker |
 |---|---|---|---|
-| Login | the Atlassian CLI (`acli jira auth login --web`) | the GitHub CLI login Clearsky already uses | none |
+| Login | Atlassian's Teamwork Graph CLI (`twg login`, in the browser) | the GitHub CLI login Clearsky already uses | none |
 | Your tickets | assigned to you, by status | assigned to you, in your organizations | none |
 | A PR's ticket | the key in its title or branch (`ABC-123`) | the issues it closes (`Fixes #12`) | none: the PR stands alone |
 | Mentions | in Jira comments | in GitHub (as before) | GitHub only |
@@ -12,7 +12,7 @@ Clearsky works with **Jira**, with **GitHub Issues**, or with **no issue tracker
 | Versions page | fix versions of starred projects | milestones of starred repos | hidden |
 | `review --ticket` | `ABC-123` | `owner/name#12` | use `--goal` |
 
-Left on **Automatic**, Clearsky picks Jira when Jira is set up on this machine (any Jira setting, or `acli` installed) and GitHub Issues otherwise, so nothing changes if you already used Jira.
+Left on **Automatic**, Clearsky picks Jira when Jira is set up on this machine (any Jira setting, or `twg` installed) and GitHub Issues otherwise, so nothing changes if you already used Jira.
 
 ## `ticket`: one command for chats and skills
 
@@ -26,13 +26,13 @@ ticket new --title "…" [--body "…"]        create one (Jira: --project KEY [
 ticket mine                                your open tickets
 ```
 
-`<ref>` is `ABC-123` in Jira, and `owner/name#12` (or `#12` inside the repo's folder) on GitHub. `ticket` only translates: it runs `acli jira workitem …` or `gh issue …`, so in the sandbox each change goes through the same door as before and asks you the same way. Text is Markdown; for Jira, Clearsky turns it into rich text.
+`<ref>` is `ABC-123` in Jira, and `owner/name#12` (or `#12` inside the repo's folder) on GitHub. `ticket` only translates: it runs `twg jira workitem …` or `gh issue …`, so in the sandbox each change goes through the same door as before and asks you the same way. Text is Markdown; for Jira, Clearsky turns it into rich text.
 
 ### A new Jira ticket asks for its project and fix version
 
-When a chat creates a Jira ticket (`ticket new`, or `acli jira workitem create` itself), Clearsky always asks first, in every mode and whatever Settings → Agent's never-ask list says. The card shows the ticket's summary and lets you pick its **project** (the one the chat named, then this chat's projects and your starred ones) and its **fix version** (that project's unreleased versions, as on the Versions page). The fix version is optional and starts on **No fix version**; a project without versions shows no version field at all.
+When a chat creates a Jira ticket (`ticket new`, or `twg jira workitem create` itself), Clearsky always asks first, in every mode and whatever Settings → Agent's never-ask list says. The card shows the ticket's summary and lets you pick its **project** (the one the chat named, then this chat's projects and your starred ones) and its **fix version** (that project's unreleased versions, as on the Versions page). The fix version is optional and starts on **No fix version**; a project without versions shows no version field at all.
 
-Many Jira setups let you set a fix version when a ticket is created but not change it later, and acli has no way to change it, so this is the time to get it right. A ticket with a fix version is sent to acli as a `--from-json` definition (the fix version in `additionalAttributes`), with its description as rich text.
+Many Jira setups let you set a fix version when a ticket is created but not change it later, so this is the time to get it right. The project goes to twg as `--space`, the fix version in `--fields-json` (with any fields the chat put there itself), and the description as rich text.
 
 ### Code review waits for a reviewer
 

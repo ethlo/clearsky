@@ -2,7 +2,7 @@
   "name": "jira-versions",
   "label": "Jira versions",
   "version": "2.0.0",
-  "description": "Lets Copilot chats add and remove Jira fix versions with `jira-versions …`, which acli can't, and see a ticket's allowed status moves, through Atlassian's Teamwork Graph CLI (twg) and your own browser login. Each change asks you first.",
+  "description": "Lets Copilot chats add and remove Jira fix versions with `jira-versions …`, one question per command, and see a ticket's allowed status moves, through Atlassian's Teamwork Graph CLI (twg) and your own browser login. Each change asks you first.",
   "clearsky": 1,
   "entry": "source.mjs",
   "area": "work",

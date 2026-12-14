@@ -10,7 +10,7 @@
 <h2 id="what-you-need">What you need</h2>
 <p><a href="https://nodejs.org">Node 22</a> or newer, and git. For real data you also want the <a href="https://cli.github.com">GitHub CLI</a>. The rest depends on what you use, and you only need what you pick:</p>
 <ul>
-  <li><strong>Tickets:</strong> nothing more for GitHub Issues or no tracker. For Jira, the <a href="https://developer.atlassian.com/cloud/acli/guides/install-acli/">Atlassian CLI</a>.</li>
+  <li><strong>Tickets:</strong> nothing more for GitHub Issues or no tracker. For Jira, Atlassian's <a href="https://developer.atlassian.com/cloud/twg-cli/getting-started/installation/">Teamwork Graph CLI (twg)</a>.</li>
   <li><strong>Agent chats:</strong> the GitHub Copilot CLI, Claude Code's ACP adapter, or both. Without either, everything but the chats still works.</li>
 </ul>
 <p>The welcome page tells you what's missing, with the command for your system.</p>
@@ -43,7 +43,7 @@ clearsky app        # or in a window of its own</code></pre>
 <p>The first time, a <strong>welcome page</strong> checks what this machine has (Node, git, gh, your tracker's and agent's CLIs, the sandbox, a calendar), asks where your tickets live, and logs you in with a button each:</p>
 <ul>
   <li><strong>GitHub</strong> through <code>gh auth login</code>. Your organizations are picked from that login.</li>
-  <li><strong>Tickets:</strong> Jira, GitHub Issues or no tracker. GitHub Issues uses the GitHub login above. Jira goes through <code>acli jira auth login --web</code>, so there's no Jira token in Clearsky. <a href="docs/trackers.html">Compare them</a>.</li>
+  <li><strong>Tickets:</strong> Jira, GitHub Issues or no tracker. GitHub Issues uses the GitHub login above. Jira goes through <code>twg login</code>, so there's no Jira token in Clearsky. <a href="docs/trackers.html">Compare them</a>.</li>
   <li><strong>Agent:</strong> GitHub Copilot CLI or Claude Code, each with its own login. With both installed, you can say which folders, owners or repos go to which. <a href="docs/agents.html">Compare them</a>.</li>
   <li><strong>Calendar</strong> (optional) from GNOME Online Accounts or an iCal link, for Now / Next and the day's schedule.</li>
 </ul>

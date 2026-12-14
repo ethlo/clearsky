@@ -1,6 +1,6 @@
 #!/bin/sh
-# Starts Clearsky inside its container, with a keyring of its own: gh, acli, Copilot and the
-# school login keep their logins in a keyring (acli has no other place), and a container has
+# Starts Clearsky inside its container, with a keyring of its own: gh, Copilot and the
+# school login keep their logins in a keyring, and a container has
 # none. So this runs a D-Bus session with gnome-keyring in it, kept in
 # ~/.config/clearsky/container/ (mounted from your machine, mode 700), so a login survives
 # rebuilds. Your machine's own keyring and logins are never touched.
@@ -12,12 +12,14 @@ if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then exec dbus-run-session -- "$0" "$
 
 # Where the logins are kept (CLEARSKY_KEEP to use another folder).
 KEEP="${CLEARSKY_KEEP:-$HOME/.config/clearsky/container}"
-mkdir -p "$KEEP/keyrings" "$KEEP/gh" "$KEEP/acli" "$HOME/.local/share" "$HOME/.config"
-chmod 700 "$KEEP" "$KEEP/keyrings" "$KEEP/gh" "$KEEP/acli"
+mkdir -p "$KEEP/keyrings" "$KEEP/gh" "$KEEP/twg-config" "$KEEP/twg-data" "$HOME/.local/share" "$HOME/.config"
+chmod 700 "$KEEP" "$KEEP/keyrings" "$KEEP/gh" "$KEEP/twg-config" "$KEEP/twg-data"
 # Home in here is a scratch folder: point the tools' login folders into the kept one.
 ln -sfn "$KEEP/keyrings" "$HOME/.local/share/keyrings"
 ln -sfn "$KEEP/gh" "$HOME/.config/gh"
-ln -sfn "$KEEP/acli" "$HOME/.config/acli"
+# twg keeps its login in files (its config and data folders).
+ln -sfn "$KEEP/twg-config" "$HOME/.config/twg"
+ln -sfn "$KEEP/twg-data" "$HOME/.local/share/twg"
 
 # The keyring is encrypted with a random password kept beside it (the folder is yours only).
 PASS="$KEEP/keyring-password"

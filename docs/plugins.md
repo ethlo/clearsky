@@ -147,7 +147,7 @@ To try it while you write it, `clearsky add ./clearsky-weather` and restart; add
 
 A Copilot chat runs in a sandbox that holds none of your logins. A door is how a plugin that runs inside Clearsky does something for it with what the plugin holds: the chat runs `grafana logs test '{app="api"}'` (or `door grafana …` for any plugin's door), and Clearsky passes it to the plugin's `doors.grafana.run(argv, door)`, which answers with `{ code, stdout, stderr }`. The door decides what to ask first: `door.ask({ title, detail })` puts a card in the chat and resolves to your answer, and Grafana asks for production that way. `door.vpn()` says whether the VPN is up. Clearsky logs every call in the agent log, removes secrets from the output and cuts it at 200,000 characters. Its `hint(env)` is a line added to Copilot's instructions so chats know the door is there.
 
-A door has to be listed in the manifest's `doors`, needs `outside` (a sandboxed plugin can't hold anything a chat shouldn't see, so it has nothing to lend), and can't take a name Clearsky uses itself, such as `git`, `acli` or `outside`.
+A door has to be listed in the manifest's `doors`, needs `outside` (a sandboxed plugin can't hold anything a chat shouldn't see, so it has nothing to lend), and can't take a name Clearsky uses itself, such as `git`, `twg` or `outside`.
 
 ## Publishing one
 

@@ -75,7 +75,7 @@ The plugins you added are listed with where they come from and their pins (one t
 - **Skills** are copied to `~/.copilot/skills`, so Copilot has them in every repo. A skill you already have with the same name is left alone.
 
 - **Suggested rules** (`gate.suggest`): kinds of change the team lets through without asking, such as a docs repo's everyday changes (`repo:acme/docs`) or one Jira project's tickets (`jira:PAY`). They're offered under Settings → Agent → Let through without asking, each with **Add**; the pack never changes your gate itself.
-- **Jira** (`jira.site`): joining tells you which site to log in to with `acli`.
+- **Jira** (`jira.site`): joining tells you which site to log in to with `twg login`.
 
 - **Plugins** are offered, never added unseen. They show under Settings → Plugins → From *your team*, each with **Look at it**, and `clearsky add --team` goes through them in a terminal. You see what each one reaches before it's added, like any plugin.
 
@@ -95,6 +95,6 @@ A setup that keeps the company out of every public repo:
 
 1. **Clearsky** and any general plugins are public repos, with nothing about the company in them.
 2. **A work repo** (private, in the company's GitHub) holds `clearsky-team.json`: organizations, Jira site, stand-up, Copilot's folders and hosts, links, skills, and the list of plugins with their versions. Work-only plugins live in it under `plugins/`, or in private repos of their own.
-3. **Each person** installs Clearsky, logs in with `gh auth login` and `acli`, and runs `clearsky join https://github.com/acme/clearsky-team` (or pastes it on the welcome page). Logins stay on each laptop; the work repo holds no secrets.
+3. **Each person** installs Clearsky, logs in with `gh auth login` and `twg login`, and runs `clearsky join https://github.com/acme/clearsky-team` (or pastes it on the welcome page). Logins stay on each laptop; the work repo holds no secrets.
 
 Changing the team's setup is a pull request to the work repo. People get it with **Update** in Settings → General → Team pack, or `clearsky join`.

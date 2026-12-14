@@ -52,7 +52,7 @@
 
   <rect class="box" x="640" y="180" width="180" height="64" rx="10"/>
   <text class="t" x="730" y="207" text-anchor="middle">Your logins</text>
-  <text class="s" x="730" y="225" text-anchor="middle">gh · acli · Copilot · calendar</text>
+  <text class="s" x="730" y="225" text-anchor="middle">gh · twg · Copilot · calendar</text>
 
   <path class="a" d="M140,132 C165,132 165,106 188,106"/>
   <path class="a" d="M295,142 L295,178"/>

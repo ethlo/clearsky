@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { wslInfo, wslOpenCommand, windowsBrowser, windowsProfileDir, onWindowsDrive, wslVmWhy, loginEnv, loginShim, loginOpenerScript, acliLoginHint, LOGIN_OPENERS } from '../lib/wsl.mjs';
+import { wslInfo, wslOpenCommand, windowsBrowser, windowsProfileDir, onWindowsDrive, wslVmWhy, loginEnv, loginShim, loginOpenerScript, LOGIN_OPENERS } from '../lib/wsl.mjs';
 import { findBrowser, openCommand } from '../lib/browser.mjs';
 import { vmSupport } from '../lib/vm.mjs';
 import { checks, ready, doctorText } from '../lib/doctor.mjs';
@@ -44,7 +44,7 @@ test('the app window uses Edge on C:, with its profile on Windows; the school lo
   assert.equal(windowsProfileDir({ run: () => { throw new Error('no interop'); } }), null);
 });
 
-test('gh and acli logins get BROWSER=wslview under WSL, unless BROWSER is set', () => {
+test('gh and CLI logins get BROWSER=wslview under WSL, unless BROWSER is set', () => {
   const opts = { wsl: { version: 2 }, has: () => true, shim: () => null };
   assert.equal(loginEnv({ PATH: '' }, opts).BROWSER, 'wslview');
   assert.equal(loginEnv({ BROWSER: 'firefox' }, opts).BROWSER, 'firefox');
@@ -52,9 +52,9 @@ test('gh and acli logins get BROWSER=wslview under WSL, unless BROWSER is set', 
   assert.equal(loginEnv({}, { ...opts, has: () => false }).BROWSER, undefined);
 });
 
-// acli ignores BROWSER: it runs xdg-open (or x-www-browser, www-browser), and only with a display.
+// Go-based CLIs ignore BROWSER: they run xdg-open (or x-www-browser, www-browser), and only with a display.
 // Without them it says "authentication failed" at once and opens nothing.
-test('under WSL the acli login gets an xdg-open that opens Windows, first on PATH, and a DISPLAY', () => {
+test('under WSL a CLI login gets an xdg-open that opens Windows, first on PATH, and a DISPLAY', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cs-shim-'));
   try {
     const env = loginEnv({ PATH: '/usr/bin', HOME: '/home/alex' }, { wsl: { version: 2 }, has: () => false, shimDir: dir });
@@ -77,12 +77,6 @@ test('under WSL the acli login gets an xdg-open that opens Windows, first on PAT
   assert.equal(loginShim(join(fileURLToPath(import.meta.url), 'not-a-folder'), { has: () => true }), null);
 });
 
-test('acli\'s instant "authentication failed" comes with what to do', () => {
-  assert.match(acliLoginHint('✗ Error: authentication failed', { wsl: { version: 2 } }), /acli jira auth logout.*docs\/windows\.md/);
-  assert.match(acliLoginHint('✗ Error: authentication failed', { wsl: null }), /DISPLAY.*xdg-open/);
-  assert.equal(acliLoginHint('✗ Error: site not found', { wsl: null }), '');
-});
-
 test('the VM under WSL says how to get KVM, or that WSL1 never will', () => {
   const wsl = { version: 2, distro: 'Ubuntu' };
   assert.match(vmSupport({ platform: 'linux', wsl, exists: () => false }).why, /nestedVirtualization=true.*\.wslconfig.*wsl --shutdown/);
@@ -95,7 +89,7 @@ test('the VM under WSL says how to get KVM, or that WSL1 never will', () => {
 });
 
 const fakeRun = (answers) => async (cmd, args) => answers[`${cmd} ${args.join(' ')}`] || { ok: false, missing: true, out: '' };
-const loggedIn = fakeRun({ 'gh auth status': { ok: true, out: 'Logged in to github.com account alex (keyring)' }, 'acli jira auth status': { ok: true, out: 'Site: acme.atlassian.net' } });
+const loggedIn = fakeRun({ 'gh auth status': { ok: true, out: 'Logged in to github.com account alex (keyring)' }, 'twg auth profile list -o json': { ok: true, out: '{"profiles":[{"site":"acme.atlassian.net"}]}' } });
 
 test('doctor under WSL2: Windows browser, iCal calendar, wslview, repos off C:, and the VM', async () => {
   const list = await checks({ platform: 'linux', env: {}, nodeVersion: '22.4.0', has: (b) => b !== 'wslview', srt: async () => true, run: loggedIn, copilotBin: 'copilot',

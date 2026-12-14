@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 330" width="860" height="330" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="13" role="img" aria-labelledby="t d">
   <title id="t">Clearsky's parts</title>
-  <desc id="d">The browser talks to the local Clearsky server on 127.0.0.1. The server reads GitHub through gh, Jira through acli, Slack, the GNOME calendar cache and source modules like the school portal, keeps state in the config folder, and drives the Copilot CLI over ACP, which works in the local clones.</desc>
+  <desc id="d">The browser talks to the local Clearsky server on 127.0.0.1. The server reads GitHub through gh, Jira through twg, Slack, the GNOME calendar cache and source modules like the school portal, keeps state in the config folder, and drives the Copilot CLI over ACP, which works in the local clones.</desc>
   <style>
     .box { fill: #ffffff; stroke: #d1d5db; stroke-width: 1.2; }
     .core { fill: #eff4ff; stroke: #2563eb; stroke-width: 1.4; }
@@ -40,7 +40,7 @@
   <path class="a" d="M480,48 L518,48"/>
   <rect class="box" x="520" y="74" width="310" height="36" rx="8"/>
   <text class="t" x="536" y="97">Jira</text>
-  <text class="s" x="582" y="97">via acli</text>
+  <text class="s" x="582" y="97">via twg</text>
   <path class="a" d="M480,92 L518,92"/>
   <rect class="box" x="520" y="118" width="310" height="36" rx="8"/>
   <text class="t" x="536" y="141">Slack</text>

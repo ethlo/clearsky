@@ -6,7 +6,7 @@ Status: **on hold** (design only, nothing built). Written 2026-10-29.
 
 Run Clearsky on the laptop as a non-privileged container instead of a bare `node` process. Later, and only if wanted, open it to the phone through a Cloudflare Tunnel on a dyndns'd domain.
 
-The service stays on the laptop because that is where the logins live: `gh`, `acli`, the Copilot CLI, GNOME Online Accounts and the keyring. A server would need all of them set up again, with work tokens kept on another machine.
+The service stays on the laptop because that is where the logins live: `gh`, `twg`, the Copilot CLI, GNOME Online Accounts and the keyring. A server would need all of them set up again, with work tokens kept on another machine.
 
 ## Recommendation in short
 
@@ -22,7 +22,7 @@ The service stays on the laptop because that is where the logins live: `gh`, `ac
 |---|---|---|---|
 | Clearsky config and state | `~/.config/clearsky` | rw | `.env`, `state.json`, csrf token, private sources, flyt session file |
 | GitHub | `~/.config/gh` | ro | `gh` auth, used for PR data and the PR previews; or pass `GH_TOKEN` |
-| Jira | `acli`'s config dir | rw | `acli` refreshes its own login |
+| Jira | `twg`'s config and data dirs | rw | `twg` refreshes its own login |
 | Copilot | `~/.copilot` | rw | sessions (`session-state/`, `inuse.*.hold`), skills, CLI login |
 | Code for Copilot | `~/dev` (`CLEARSKY_CODE_DIRS`) | rw | new chats about a PR run in its clone; Copilot edits there |
 | git over ssh | `$SSH_AUTH_SOCK`, `~/.ssh/known_hosts` | socket, ro | so Copilot's `git fetch`/`push` works without copying keys |
@@ -31,7 +31,7 @@ The service stays on the laptop because that is where the logins live: `gh`, `ac
 | Calendar list from GOA | `~/.cache/clearsky/eds-sources.json` | ro | see below; replaces the D-Bus call |
 | Port | `-p 127.0.0.1:7777:7777` | | the server listens on 0.0.0.0 inside, but the host only binds loopback |
 
-The image contains Node 22, `gh`, `acli` and the Copilot CLI, pinned versions. Things it does not need: the D-Bus session bus, the X or Wayland socket, the keyring, `/run/user`, privileged mode, and `--network host`.
+The image contains Node 22, `gh`, `twg` and the Copilot CLI, pinned versions. Things it does not need: the D-Bus session bus, the X or Wayland socket, the keyring, `/run/user`, privileged mode, and `--network host`.
 
 Sketch (Podman):
 
@@ -57,7 +57,7 @@ The container sees paths under `/home/me` while the host has `/home/you`. Copilo
 - **GNOME Online Accounts calendars.** Clearsky lists them with `busctl --user` on the session bus. Mounting the bus socket would also give the container the keyring and every other desktop service. Instead, a systemd user timer on the host writes the same `busctl` JSON to `~/.cache/clearsky/eds-sources.json` every 10 minutes, and `registrySources()` reads that file when `busctl` isn't available.
 - **School login (BankID).** This opens a real browser window. Run it on the host with `node bin/clearsky.mjs login flyt` (to add). It writes the session to `~/.config/clearsky/flyt-session.json`, which the container already sees. Inside the container there is no keyring, so `flyt.mjs` falls back to that file. Renewing the login is plain HTTP and works from the container.
 - **Desktop banners.** They go over the session bus (`gdbus`). In the container `hasNotifySend()` reports `browser`, so the open page shows notifications instead. If banners are wanted while no tab is open, a host-side `notify-send` relay can read a small queue file, but browser notifications are fine to start with.
-- **Settings logins for gh and acli.** These start CLI logins that open a browser. In a container, do the logins on the host, or run `podman exec -it clearsky gh auth login` with a device code. Settings should say so when it detects the container.
+- **Settings logins for gh and twg.** These start CLI logins that open a browser. In a container, do the logins on the host, or run `podman exec -it clearsky gh auth login` with a device code. Settings should say so when it detects the container.
 
 ## Phone access through a Cloudflare Tunnel (later)
 
@@ -92,7 +92,7 @@ When the laptop sleeps, the phone gets a Cloudflare error page. That's expected,
 2. Fallback in `registrySources()` to `~/.cache/clearsky/eds-sources.json`, plus the host-side timer unit in `contrib/`.
 3. A `clearsky login flyt` command that runs the BankID login from the terminal.
 4. A `Containerfile`, plus a `contrib/clearsky.container` Quadlet file for Podman with the mounts above (same paths as on the host).
-5. Settings shows when it runs in a container, and points the gh/acli logins to the host.
+5. Settings shows when it runs in a container, and points the gh/twg logins to the host.
 
 Phone access, only after the employer says yes:
 

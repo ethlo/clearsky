@@ -1,15 +1,24 @@
 #!/usr/bin/env node
 // `ticket …` for chats (and you): the same few verbs on Jira or GitHub Issues, whichever
-// Clearsky uses (CLEARSKY_TRACKER). It runs the acli or gh it translates to, from PATH, so in
+// Clearsky uses (CLEARSKY_TRACKER). It runs the twg or gh it translates to, from PATH, so in
 // the sandbox those are Clearsky's doors and ask you as usual (lib/tracker.mjs).
 const { spawnSync } = require('node:child_process');
-const { ticketArgv, TICKET_USAGE } = require('./translate.js');
+const { ticketArgv, pickTransition, TICKET_USAGE } = require('./translate.js');
 
 const tracker = process.env.CLEARSKY_TRACKER || 'jira';
 const r = ticketArgv(tracker, process.argv.slice(2));
 const label = { jira: 'Jira', github: 'GitHub Issues', none: 'none' }[tracker] || tracker;
 if (r.help) { process.stdout.write(`${TICKET_USAGE.replace('{{tracker}}', label)}\n`); process.exit(0); }
 if (r.error) { process.stderr.write(`ticket: ${r.error}\n`); process.exit(2); }
+// A Jira move: list the ticket's moves, then make the one to the status.
+if (r.move) {
+  const list = spawnSync(r.bin, r.args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 16 * 1024 * 1024 });
+  if (list.error) { process.stderr.write(`ticket: ${r.bin} didn't start (${list.error.message})\n`); process.exit(127); }
+  if (list.status) process.exit(list.status);
+  const t = pickTransition(list.stdout, r.move.status);
+  if (t.error) { process.stderr.write(`ticket: ${r.move.key} ${t.error}\n`); process.exit(1); }
+  r.args = ['jira', 'workitem', 'transition', '--id', r.move.key, '--transition-id', t.id];
+}
 const run = spawnSync(r.bin, r.args, { stdio: 'inherit' });
 if (run.error) { process.stderr.write(`ticket: ${r.bin} didn't start (${run.error.message})\n`); process.exit(127); }
 process.exit(run.status ?? 1);

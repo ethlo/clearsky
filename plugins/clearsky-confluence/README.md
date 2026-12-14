@@ -4,7 +4,7 @@ A [Clearsky](https://github.com/ethlo/clearsky) plugin. Add it with `clearsky ad
 
 Lets Copilot chats search and read Confluence with `confluence search "release checklist"` and `confluence read 123456` (or a page link). It goes through Atlassian's remote MCP server (`https://mcp.atlassian.com/v2/mcp`) with your own login, and needs no API token: log in with your browser under Settings → Plugins → Confluence. The login is kept in `~/.config/clearsky/confluence-mcp.json` and never goes in a chat's sandbox.
 
-Read only by construction: of the tools the server offers, a chat can reach only the ones about Confluence that are read only (the server marks them, and none with a write word like create, update or comment in its name). Jira tools on the same server are left out; Clearsky reads Jira through `acli`.
+Read only by construction: of the tools the server offers, a chat can reach only the ones about Confluence that are read only (the server marks them, and none with a write word like create, update or comment in its name). Jira tools on the same server are left out; Clearsky reads Jira through `twg`.
 
 Commands, also shown by `confluence help`:
 

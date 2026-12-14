@@ -5,7 +5,8 @@ import { commandAction, parseEvents, parseUsage } from '../lib/copilot-events.mj
 test("Copilot's own steps, from its session log", () => {
   assert.deepEqual(commandAction('cd ~/dev/abc && git push -u origin ABC-1'), { text: 'pushed' });
   assert.deepEqual(commandAction('gh pr edit 12 --add-reviewer anna,bob'), { text: 'asked anna, bob to review' });
-  assert.deepEqual(commandAction('acli jira workitem transition --key ABC-6519 --status "Code Review" --yes'), { text: 'moved ABC-6519 to Code Review', key: 'issue:ABC-6519' });
+  assert.deepEqual(commandAction('twg jira workitem transition --id ABC-6519 --transition-id 21'), { text: 'moved ABC-6519', key: 'issue:ABC-6519' });
+  assert.equal(commandAction('twg jira workitem transition --id ABC-6519'), null, 'only lists the moves');
   assert.equal(commandAction('git status && gh pr view 12'), null);
 
   const ev = (o) => JSON.stringify(o);

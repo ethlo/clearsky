@@ -47,7 +47,7 @@ export default (lends, { exec } = {}) => {
           use(e);
           check();
           if (!known.loggedIn) return '';
-          return 'To add or remove a Jira ticket\'s fix versions, use `jira-versions add 1.7.0 ABC-1 ABC-2` or `jira-versions remove 1.7.0 ABC-3` (`jira-versions show ABC-1` reads them, `jira-versions transitions ABC-1` lists the status moves it allows, `jira-versions help` lists the commands): acli can\'t do either. A change asks me once per command, showing each ticket before and after, so put all the tickets for one version in one command. Status moves stay with `acli jira workitem transition --key ABC-1 --status "Done"`.';
+          return 'To add or remove a Jira ticket\'s fix versions, use `jira-versions add 1.7.0 ABC-1 ABC-2` or `jira-versions remove 1.7.0 ABC-3` (`jira-versions show ABC-1` reads them, `jira-versions transitions ABC-1` lists the status moves it allows, `jira-versions help` lists the commands). A change asks me once per command, showing each ticket before and after, so put all the tickets for one version in one command. Status moves go through `ticket move ABC-1 "Done"`.';
         },
         async run(argv, door) {
           use(door.env);

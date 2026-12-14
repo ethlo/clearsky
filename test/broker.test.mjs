@@ -9,9 +9,11 @@ import { needs, serveBroker } from '../lib/broker.mjs';
 
 test('which commands go through Clearsky, and which ask', () => {
   assert.equal(needs('review', ['--ticket', 'ABC-1']), 'run', 'a review only reads');
-  assert.equal(needs('acli', ['jira', 'workitem', 'view', 'ABC-1']), 'run');
-  assert.equal(needs('acli', ['jira', 'workitem', 'transition', '--key', 'ABC-1', '--status', 'Done']), 'ask');
-  assert.equal(needs('acli', ['jira', 'workitem', 'transition', '--key', 'ABC-1'], ['acli jira workitem transition']), 'run');
+  assert.equal(needs('twg', ['jira', 'workitem', 'get', 'ABC-1']), 'run');
+  assert.equal(needs('twg', ['jira', 'workitem', 'transition', '--id', 'ABC-1']), 'run', 'without --transition-id it only lists the moves');
+  assert.equal(needs('twg', ['jira', 'workitem', 'transition', '--id', 'ABC-1', '--transition-id', '31']), 'ask');
+  assert.equal(needs('twg', ['jira', 'workitem', 'transition', '--id', 'ABC-1', '--transition-id', '31'], ['twg jira workitem transition']), 'run');
+  assert.equal(needs('twg', ['jira', 'workitem', 'comment', 'create', '--id', 'ABC-1', '--body', 'x']), 'ask');
   assert.equal(needs('git', ['push']), 'no'); // GitHub's door is srt's proxy (lib/github-gate.mjs)
   assert.equal(needs('outside', ['./mvnw', 'verify']), 'ask');
   assert.equal(needs('outside', ['./mvnw', 'verify'], ['outside ./mvnw verify']), 'run');
@@ -33,16 +35,16 @@ test('the sandbox\'s commands reach Clearsky, which asks in the chat and runs th
   const go = (n, args, { key = 'k1', cwd = work } = {}) => new Promise((r) => execFile(process.execPath, [bin(n), ...args],
     { cwd, env: { ...process.env, CLEARSKY_BROKER_SOCKET: path, CLEARSKY_BROKER_KEY: key } }, (e, out, err) => r({ code: e ? e.code : 0, out, err })));
   try {
-    assert.equal((await go('acli', ['jira', 'workitem', 'view', 'ABC-1'])).code, 0);
-    assert.equal((await go('acli', ['jira', 'workitem', 'transition', '--key', 'ABC-1', '--status', 'Done'])).code, 0);
+    assert.equal((await go('twg', ['jira', 'workitem', 'get', 'ABC-1'])).code, 0);
+    assert.equal((await go('twg', ['jira', 'workitem', 'transition', '--id', 'ABC-1', '--transition-id', '31'])).code, 0);
     answer = false;
     const no = await go('outside', ['./mvnw', 'verify']);
     assert.equal(no.code, 1); assert.match(no.err, /declined/);
     assert.equal((await go('outside', ['./mvnw', 'verify'], { key: 'other' })).code, 1); // not a chat Clearsky knows
     answer = true;
     assert.equal((await go('outside', ['./mvnw', 'verify'], { cwd: dir })).code, 1); // outside your folders
-    assert.deepEqual(asked, ['k1 acli jira workitem transition --key ABC-1 --status Done', 'k1 outside ./mvnw verify']);
-    assert.deepEqual(seen, [['acli', 'jira', 'workitem', 'view', 'ABC-1', '-'], ['acli', 'jira', 'workitem', 'transition', '--key', 'ABC-1', '--status', 'Done', '-']]);
+    assert.deepEqual(asked, ['k1 twg jira workitem transition --id ABC-1 --transition-id 31', 'k1 outside ./mvnw verify']);
+    assert.deepEqual(seen, [['twg', 'jira', 'workitem', 'get', 'ABC-1', '-'], ['twg', 'jira', 'workitem', 'transition', '--id', 'ABC-1', '--transition-id', '31', '-']]);
   } finally { server.close(); }
 });
 
@@ -97,7 +99,7 @@ test('what Clearsky has to tell the chat comes with its command\'s output: a doo
   } finally { server.close(); }
 });
 
-test('acli text in a file from the chat or its scratch folder goes to Jira as an ADF file', async () => {
+test('twg text in a file from the chat or its scratch folder goes to Jira as an HTML file', async () => {
   const { writeFileSync, readFileSync, realpathSync } = await import('node:fs');
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'broker-')));
   const path = join(dir, 's', 'broker.sock');
@@ -106,40 +108,43 @@ test('acli text in a file from the chat or its scratch folder goes to Jira as an
   writeFileSync(join(work, 'd.md'), '## Goal\n- a\n');
   writeFileSync(join(scratch, 'c.md'), '## Done\n- b\n');
   const seen = [];
-  const run = (bin, argv, opts, cb) => { const f = argv.indexOf('--description-file') + 1 || argv.indexOf('--body-file') + 1; seen.push([argv, f && argv[f].includes('clearsky-acli-') ? readFileSync(argv[f], 'utf8') : null]); cb(null, '', ''); };
+  const run = (bin, argv, opts, cb) => { const f = argv.indexOf('--description-file') + 1 || argv.indexOf('--body-file') + 1; seen.push([argv, f && argv[f].includes('clearsky-twg-') ? readFileSync(argv[f], 'utf8') : null]); cb(null, '', ''); };
   const server = serveBroker({ path, run, where: (key) => (key === 'k1' ? [work] : null), reads: () => [scratch], ask: async () => true });
   await new Promise((r) => server.once('listening', r));
-  const bin = fileURLToPath(new URL('../scripts/sandbox-bin/acli', import.meta.url));
+  const bin = fileURLToPath(new URL('../scripts/sandbox-bin/twg', import.meta.url));
   const go = (args) => new Promise((r) => execFile(process.execPath, [bin, ...args],
     { cwd: work, env: { ...process.env, CLEARSKY_BROKER_SOCKET: path, CLEARSKY_BROKER_KEY: 'k1' } }, (e) => r(e ? e.code : 0)));
   try {
-    assert.equal(await go(['jira', 'workitem', 'edit', '--key', 'ABC-1', '--description-file', 'd.md']), 0);
-    assert.equal(JSON.parse(seen[0][1]).content[0].type, 'heading');
-    assert.equal(await go(['jira', 'workitem', 'comment', 'create', '--key', 'ABC-1', '--body-file', join(scratch, 'c.md')]), 0);
-    assert.equal(JSON.parse(seen[1][1]).content[1].type, 'bulletList');
-    // somewhere Clearsky may not read: refused, as acli would post its Markdown as it is
+    assert.equal(await go(['jira', 'workitem', 'update', '--id', 'ABC-1', '--description-file', 'd.md']), 0);
+    assert.equal(seen[0][1], '<h2>Goal</h2><ul><li><p>a</p></li></ul>');
+    assert.deepEqual(seen[0][0].slice(-2), ['--description-format', 'html']);
+    assert.equal(await go(['jira', 'workitem', 'comment', 'create', '--id', 'ABC-1', '--body-file', join(scratch, 'c.md')]), 0);
+    assert.match(seen[1][1], /<ul><li><p>b<\/p><\/li><\/ul>/);
+    // somewhere Clearsky may not read: refused, as twg would post its Markdown as it is
     writeFileSync(join(dir, 'x.md'), '## Elsewhere\n- c\n');
-    assert.equal(await go(['jira', 'workitem', 'comment', 'create', '--key', 'ABC-1', '--body-file', '../x.md']), 1);
+    assert.equal(await go(['jira', 'workitem', 'comment', 'create', '--id', 'ABC-1', '--body-file', '../x.md']), 1);
     assert.equal(seen.length, 2);
-    // `ticket comment` turns into the same acli command, so it goes the same way
+    // `ticket comment` turns into the same twg command, so it goes the same way
     const ticket = fileURLToPath(new URL('../scripts/ticket-bin/ticket', import.meta.url));
     const sandboxBin = fileURLToPath(new URL('../scripts/sandbox-bin', import.meta.url));
     const t = await new Promise((r) => execFile(process.execPath, [ticket, 'comment', 'ABC-1', '--body-file', join(scratch, 'c.md')],
       { cwd: work, env: { ...process.env, PATH: `${sandboxBin}:${process.env.PATH}`, CLEARSKY_TRACKER: 'jira', CLEARSKY_BROKER_SOCKET: path, CLEARSKY_BROKER_KEY: 'k1' } }, (e) => r(e ? e.code : 0)));
     assert.equal(t, 0);
-    assert.deepEqual(seen[2][0].slice(0, 6), ['jira', 'workitem', 'comment', 'create', '--key', 'ABC-1']);
-    assert.equal(JSON.parse(seen[2][1]).content[1].type, 'bulletList');
+    assert.deepEqual(seen[2][0].slice(0, 6), ['jira', 'workitem', 'comment', 'create', '--id', 'ABC-1']);
+    assert.match(seen[2][1], /<ul>/);
   } finally { server.close(); }
 });
 
-test('the acli door is for Jira, and reads files only from the chat\'s folders', async () => {
-  assert.equal(needs('acli', ['rovodev', 'run', 'list the status of my files']), 'no', 'acli\'s own agent would run outside the sandbox');
-  assert.equal(needs('acli', ['admin', 'user', 'list']), 'no');
-  assert.equal(needs('acli', ['--help']), 'run');
-  assert.equal(needs('acli', ['jira', 'workitem', 'search', '--jql', 'project = ABC']), 'run');
-  const { acliFiles } = await import('../lib/broker.mjs');
-  assert.deepEqual(acliFiles(['jira', 'workitem', 'create', '--from-file', 'a.txt', '--from-json=b.json', '-f', 'c.txt']), ['a.txt', 'b.json', 'c.txt']);
-  assert.deepEqual(acliFiles(['jira', 'workitem', 'search', '-f', 'key,summary']), [], '-f is --fields on a search');
+test('the twg door is for Jira, and reads files only from the chat\'s folders', async () => {
+  assert.equal(needs('twg', ['rovo', 'chat', 'list the status of my files']), 'no', 'twg is more than Jira');
+  assert.equal(needs('twg', ['confluence', 'content', 'get', '1']), 'no');
+  assert.equal(needs('twg', ['login']), 'no');
+  assert.equal(needs('twg', ['--help']), 'run');
+  assert.equal(needs('twg', ['help', 'describe', 'jira workitem create']), 'run');
+  assert.equal(needs('twg', ['jira', 'workitem', 'query', '--jql', 'project = ABC']), 'run');
+  const { twgFiles } = await import('../lib/broker.mjs');
+  assert.deepEqual(twgFiles(['jira', 'workitem', 'create', '--description-file', 'a.md', '--fields-json-input=b.json', '--body-file', 'c.txt']), ['a.md', 'b.json', 'c.txt']);
+  assert.deepEqual(twgFiles(['jira', 'workitem', 'query', '--fields', 'key,summary']), []);
 
   const dir = mkdtempSync(join(tmpdir(), 'broker-files-'));
   const path = join(dir, 's', 'broker.sock');
@@ -150,19 +155,19 @@ test('the acli door is for Jira, and reads files only from the chat\'s folders',
   const run = (bin, argv, opts, cb) => { seen.push(argv.join(' ')); cb(null, 'ok\n', ''); };
   const server = serveBroker({ path, run, where: (key) => (key === 'k1' ? [work] : null), ask: async (q) => { asked.push(q.argv.join(' ')); return true; } });
   await new Promise((r) => server.once('listening', r));
-  const bin = fileURLToPath(new URL('../scripts/sandbox-bin/acli', import.meta.url));
+  const bin = fileURLToPath(new URL('../scripts/sandbox-bin/twg', import.meta.url));
   const go = (args) => new Promise((r) => execFile(process.execPath, [bin, ...args],
     { cwd: work, env: { ...process.env, CLEARSKY_BROKER_SOCKET: path, CLEARSKY_BROKER_KEY: 'k1' } }, (e, out, err) => r({ code: e ? e.code : 0, out, err })));
   try {
-    const out = await go(['jira', 'workitem', 'create', '--project', 'ABC', '--type', 'Task', '--from-file', join(dir, 'secret.txt')]);
+    const out = await go(['jira', 'workitem', 'update', '--id', 'ABC-1', '--fields-json-input', join(dir, 'secret.txt')]);
     assert.equal(out.code, 1); assert.match(out.err, /only from this chat's folders/);
-    assert.equal((await go(['jira', 'workitem', 'create', '--project', 'ABC', '--type', 'Task', '--from-file', '../secret.txt'])).code, 1);
-    assert.equal((await go(['jira', 'workitem', 'create', '--project', 'ABC', '--type', 'Task', '--from-file', 'ticket.txt'])).code, 0);
-    const agent = await go(['rovodev', 'run', 'view this']);
-    assert.equal(agent.code, 1); assert.match(agent.err, /acli jira/);
-    assert.equal(seen.length, 1, 'only the chat\'s own file reached acli');
+    assert.equal((await go(['jira', 'workitem', 'update', '--id', 'ABC-1', '--fields-json-input', '../secret.txt'])).code, 1);
+    assert.equal((await go(['jira', 'workitem', 'update', '--id', 'ABC-1', '--fields-json-input', 'ticket.txt'])).code, 0);
+    const agent = await go(['rovo', 'chat', 'view this']);
+    assert.equal(agent.code, 1); assert.match(agent.err, /twg jira/);
+    assert.equal(seen.length, 1, 'only the chat\'s own file reached twg');
     // Refused before its card: you aren't asked about a ticket that can't go, then asked again.
-    const desc = await go(['jira', 'workitem', 'create', '--project', 'ABC', '--summary', 'S', '--description-file', join(dir, 'secret.txt')]);
+    const desc = await go(['jira', 'workitem', 'create', '--space', 'ABC', '--summary', 'S', '--description-file', join(dir, 'secret.txt')]);
     assert.equal(desc.code, 1); assert.match(desc.err, /only from this chat's folders and \$TMPDIR/);
     assert.equal(asked.length, 1, 'only the command with the chat\'s own file asked');
   } finally { server.close(); }

@@ -1,0 +1,4 @@
+#!/usr/bin/env node
+// twg in Clearsky's sandbox: twg keeps its Jira login in its own config folder, which the
+// sandbox hides, so Clearsky runs it (lib/broker.mjs): reading at once, changes after you OK them.
+require('./shim.js').viaClearsky('twg', process.argv.slice(2));
