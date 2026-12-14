@@ -249,7 +249,7 @@ Then ask "triage my work" or "review my queue".
 
 ## Design docs
 
-[docs/](docs/index.md) has the design docs in Markdown, with rendered HTML next to them (`npm run docs`): [how Clearsky works](docs/architecture.md), [where your tickets live](docs/trackers.md), [the agent behind your chats](docs/agents.md) and [running it in a container, reachable from the phone](docs/remote-access.md) (on hold).
+[docs/](docs/index.md) has the design docs in Markdown, with rendered HTML next to them (`npm run docs`): [how Clearsky works](docs/architecture.md), [how chats are fenced: sandbox, VM and Docker](docs/sandbox.md), [where your tickets live](docs/trackers.md), [the agent behind your chats](docs/agents.md) and [running it in a container, reachable from the phone](docs/remote-access.md) (on hold).
 
 ## Notes
 

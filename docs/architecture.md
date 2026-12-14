@@ -86,7 +86,7 @@ Every access mode runs over ACP, so anything Copilot wants your OK for (each ste
 - **Secrets:** they never go back to the browser.
 - **School attachments:** served with `nosniff` and a sandbox CSP.
 
-[Remote access](remote-access.md) describes what would change to reach it from a phone.
+[How chats are fenced](sandbox.md) covers the agent's sandbox, the VM for builds and Docker, and the proxy. [Remote access](remote-access.md) describes what would change to reach it from a phone.
 
 ## Deliberate limits
 

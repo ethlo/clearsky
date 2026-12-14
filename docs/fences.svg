@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 400" width="860" height="400" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="13" role="img" aria-labelledby="t d">
+  <title id="t">Where a chat runs</title>
+  <desc id="d">On your laptop, Clearsky holds the logins and the one proxy. A chat's agent runs in a sandbox; its builds and containers run in a virtual machine of its own. Both reach the internet only through Clearsky's proxy, and ask Clearsky for anything else.</desc>
+  <style>
+    .box { fill: #ffffff; stroke: #d1d5db; stroke-width: 1.2; }
+    .core { fill: #eff4ff; stroke: #2563eb; stroke-width: 1.4; }
+    .zone { fill: #f2f4f7; stroke: #e5e7eb; }
+    .fence { fill: none; stroke: #6b7280; stroke-width: 1.4; stroke-dasharray: 6 4; }
+    .t { fill: #111827; font-weight: 600; }
+    .s { fill: #4b5563; font-size: 11.5px; }
+    .z { fill: #6b7280; font-size: 11px; font-weight: 600; letter-spacing: .06em; }
+    .l { fill: #2563eb; font-size: 11px; }
+    .a { stroke: #2563eb; stroke-width: 1.5; fill: none; marker-end: url(#arr); }
+    #arr path { fill: #2563eb; }
+    @media (prefers-color-scheme: dark) {
+      .box { fill: #14171c; stroke: #333a45; } .core { fill: #17223a; stroke: #6b9bff; } .zone { fill: #1b1f26; stroke: #252a33; }
+      .fence { stroke: #8a93a3; } .t { fill: #f2f4f7; } .s { fill: #c5cad3; } .z { fill: #8a93a3; } .l { fill: #6b9bff; }
+      .a { stroke: #6b9bff; } #arr path { fill: #6b9bff; }
+    }
+  </style>
+  <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
+  <rect class="zone" x="10" y="10" width="840" height="380" rx="12"/>
+  <text class="z" x="26" y="32">LAPTOP</text>
+
+  <rect class="core" x="30" y="46" width="800" height="110" rx="12"/>
+  <text class="t" x="50" y="72">Clearsky</text>
+  <text class="s" x="50" y="90">the only place with your real logins</text>
+  <rect class="box" x="50" y="102" width="230" height="40" rx="8"/>
+  <text class="t" x="165" y="127" text-anchor="middle">Doors: vm · outside · bg</text>
+  <rect class="box" x="300" y="102" width="230" height="40" rx="8"/>
+  <text class="t" x="415" y="127" text-anchor="middle">Proxy: the one way out</text>
+  <rect class="box" x="550" y="102" width="260" height="40" rx="8"/>
+  <text class="t" x="680" y="127" text-anchor="middle">VM control (ssh)</text>
+
+  <rect class="fence" x="30" y="196" width="370" height="176" rx="12"/>
+  <text class="z" x="46" y="218">SANDBOX (ONE PER CHAT)</text>
+  <rect class="box" x="50" y="232" width="330" height="58" rx="8"/>
+  <text class="t" x="66" y="256">The agent</text>
+  <text class="s" x="66" y="274">reads and edits your repo, runs short commands</text>
+  <rect class="box" x="50" y="302" width="330" height="54" rx="8"/>
+  <text class="s" x="66" y="324">no home folder, no keys, no Docker socket,</text>
+  <text class="s" x="66" y="342">only stand-ins for logins</text>
+
+  <rect class="fence" x="430" y="196" width="400" height="176" rx="12"/>
+  <text class="z" x="446" y="218">VIRTUAL MACHINE (ONE PER CHAT)</text>
+  <rect class="box" x="450" y="232" width="360" height="58" rx="8"/>
+  <text class="t" x="466" y="256">Builds and tests, with their own Docker</text>
+  <text class="s" x="466" y="274">own kernel and cores, a copy of the repo</text>
+  <rect class="box" x="450" y="302" width="110" height="54" rx="8"/>
+  <text class="s" x="505" y="334" text-anchor="middle">database</text>
+  <rect class="box" x="575" y="302" width="110" height="54" rx="8"/>
+  <text class="s" x="630" y="334" text-anchor="middle">your app</text>
+  <rect class="box" x="700" y="302" width="110" height="54" rx="8"/>
+  <text class="s" x="755" y="334" text-anchor="middle">test helper</text>
+
+  <path class="a" d="M120,196 L120,146"/>
+  <text class="l" x="128" y="176">asks</text>
+  <path class="a" d="M360,196 L360,146"/>
+  <text class="l" x="368" y="176">network</text>
+  <path class="a" d="M480,196 L480,146"/>
+  <text class="l" x="488" y="176">network</text>
+  <path class="a" d="M680,146 L680,194"/>
+  <text class="l" x="688" y="176">starts, copies, watches</text>
+</svg>

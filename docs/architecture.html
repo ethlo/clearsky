@@ -63,7 +63,7 @@
 <p>Every access mode runs over ACP, so anything Copilot wants your OK for (each step in Ask, the sandbox's doors out in Sandboxed) shows as Allow/Deny. Copilot gets none of Clearsky's tokens, and skills never merge, approve, force-push or comment without asking.</p>
 <h2 id="security">Security</h2>
 <ul><li><strong>Network:</strong> the server listens on 127.0.0.1 only and refuses other <code>Host</code> headers (DNS rebinding).</li><li><strong>Requests:</strong> writes need a per-install CSRF token from the page.</li><li><strong>Files:</strong> config and state files are mode 600.</li><li><strong>Secrets:</strong> they never go back to the browser.</li><li><strong>School attachments:</strong> served with <code>nosniff</code> and a sandbox CSP.</li></ul>
-<p><a href="remote-access.html">Remote access</a> describes what would change to reach it from a phone.</p>
+<p><a href="sandbox.html">How chats are fenced</a> covers the agent's sandbox, the VM for builds and Docker, and the proxy. <a href="remote-access.html">Remote access</a> describes what would change to reach it from a phone.</p>
 <h2 id="deliberate-limits">Deliberate limits</h2>
 <ul><li>No dependencies and no build step: everything is plain Node 22 and one HTML file per page.</li><li>Read-only towards the services: Clearsky never replies, merges or marks anything as read.</li><li>Work data only on the work side. The work tokens stay on the laptop.</li></ul>
 </div></body>
