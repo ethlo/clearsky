@@ -2,7 +2,7 @@
 
 A [Clearsky](https://github.com/ethlo/clearsky) plugin. Add it with `clearsky add jira-versions --trust` (or Add under Settings → Plugins). It needs `--trust` because it lends chats a door with your login, so it runs inside Clearsky.
 
-Clearsky reaches Jira through `acli`, but acli can't set a ticket's fix versions (`acli jira workitem edit` has no flag for them) and can't list the status moves a ticket allows. This plugin fills both gaps with Atlassian's [Teamwork Graph CLI](https://developer.atlassian.com/cloud/twg-cli/) (`twg`). Chats run:
+Clearsky reaches Jira through Atlassian's [Teamwork Graph CLI](https://developer.atlassian.com/cloud/twg-cli/) (`twg`). This plugin gives chats a narrow way to a ticket's fix versions and its allowed status moves, with one question per command that shows every ticket before and after. Chats run:
 
 ```
 jira-versions show KEY…                  each ticket's fix versions
@@ -28,6 +28,6 @@ twg keeps the login in its own config folder, which chats can't read. Set **Jira
 
 ## What it does with your login
 
-It reads a ticket's fix versions, lists its transitions (without moving it) and writes the fixVersions field, nothing else. Each `add` or `remove` asks you once in the chat, listing every ticket with its fix versions before and after; tickets that already have (or don't have) the version are left alone. Every call is in Copilot's changes. Status moves stay with acli: `acli jira workitem transition --key ABC-1 --status "Done"`.
+It reads a ticket's fix versions, lists its transitions (without moving it) and writes the fixVersions field, nothing else. Each `add` or `remove` asks you once in the chat, listing every ticket with its fix versions before and after; tickets that already have (or don't have) the version are left alone. Every call is in Copilot's changes. Status moves go through `ticket move ABC-1 "Done"`.
 
 twg has its own setting in Atlassian Administration → Connectors → Teamwork Graph CLI, apart from the Rovo MCP server's. By default it allows reads and writes; if your admin turned writes off, `add` and `remove` say so.

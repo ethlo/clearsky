@@ -2,7 +2,7 @@
 // /api/jira/versions, /api/jira/version). With GitHub Issues as the tracker the same routes give
 // starred repos and their milestones, and a milestone's issues and PRs (TRACKER, 10-core.js). Pick a project and a version; see its tickets by
 // status, filtered by status, assignee, type and priority. Star projects with ☆ Projects
-// (POST /api/jira/star) or in Settings → Plugins → Jira. All of it goes through acli.
+// (POST /api/jira/star) or in Settings → Plugins → Jira. All of it goes through twg.
 
 const VER_KEY = 'cs.versions';
 const verPrefs = (() => { try { return JSON.parse(localStorage.getItem(VER_KEY)) || {}; } catch { return {}; } })();

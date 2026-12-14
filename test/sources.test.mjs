@@ -41,7 +41,7 @@ test('an extra source shows up in the page, notifications, Now / Next, stand-up 
   const server = spawn(process.execPath, [fileURLToPath(new URL('../bin/clearsky.mjs', import.meta.url)), 'serve', '--port', String(port)], {
     cwd: home, stdio: 'ignore',
     env: { PATH: process.env.PATH, HOME: home, CLEARSKY_POLL_MINUTES: '0', CLEARSKY_SOURCES_DIR: dir, SCHOOL_CHILD: 'Ada',
-      GITHUB_TOKEN: 'x', GITHUB_API_URL: 'http://127.0.0.1:9', ACLI_BIN: '/nonexistent/acli', COPILOT_BIN: '/nonexistent/copilot' },
+      GITHUB_TOKEN: 'x', GITHUB_API_URL: 'http://127.0.0.1:9', TWG_BIN: '/nonexistent/twg', COPILOT_BIN: '/nonexistent/copilot' },
   });
   t.after(() => server.kill());
   for (let i = 0; i < 50; i++) { try { await fetch(base); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
@@ -93,7 +93,7 @@ test('a source login runs from Settings, saves what it learns, and fixes a panel
   const server = spawn(process.execPath, [fileURLToPath(new URL('../bin/clearsky.mjs', import.meta.url)), 'serve', '--port', String(port)], {
     cwd: home, stdio: 'ignore',
     env: { PATH: process.env.PATH, HOME: home, CLEARSKY_POLL_MINUTES: '0', CLEARSKY_SOURCES_DIR: sourcesDir(), SCHOOL_CHILD: 'expired',
-      GITHUB_TOKEN: 'x', GITHUB_API_URL: 'http://127.0.0.1:9', ACLI_BIN: '/nonexistent/acli', COPILOT_BIN: '/nonexistent/copilot' },
+      GITHUB_TOKEN: 'x', GITHUB_API_URL: 'http://127.0.0.1:9', TWG_BIN: '/nonexistent/twg', COPILOT_BIN: '/nonexistent/copilot' },
   });
   t.after(() => server.kill());
   for (let i = 0; i < 50; i++) { try { await fetch(base); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }

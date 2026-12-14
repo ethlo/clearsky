@@ -4,7 +4,7 @@
 //
 // Read only by construction: the server's tools are listed, and a chat can only reach the ones
 // that are about Confluence and read only (the server's readOnlyHint, and no write verb in the
-// name). Jira on the same server is left out on purpose: Clearsky reads Jira through acli.
+// name). Jira on the same server is left out on purpose: Clearsky reads Jira through twg.
 //
 // Tool names aren't hard-coded: Atlassian's server offers different sets per version, so each
 // command picks the tool that fits by name and fills in only the arguments its schema has.

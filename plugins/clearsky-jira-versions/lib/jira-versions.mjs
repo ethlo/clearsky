@@ -1,14 +1,14 @@
 // Jira fix versions and transitions through Atlassian's Teamwork Graph CLI (`twg`): Copilot
 // chats add and take off a ticket's fix versions, after you OK the change in the chat, and see
-// which status moves a ticket allows. acli (Clearsky's way into Jira) can't do either: `acli jira
-// workitem edit` has no fix-version flag and acli lists no transitions. twg logs in with your
+// which status moves a ticket allows. Chats could do both with the twg door itself; this one asks
+// once per command, showing every ticket's fix versions before and after. twg logs in with your
 // browser (OAuth, no API token) and its own admin setting, apart from Atlassian's MCP server.
 // `jira-versions …` in a chat comes here through Clearsky's door (lib/broker.mjs, ../source.mjs),
 // so twg runs here with your login, which never goes in the sandbox.
 //
 // Narrow by construction: the door reads a ticket, lists its transitions and writes only its
 // fixVersions field. A chat can't run twg's other commands this way. Everything else (status,
-// comments, labels) stays with acli.
+// comments, labels) goes through the twg door (`ticket …` or `twg jira …`).
 
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -21,8 +21,8 @@ jira-versions remove VERSION KEY…        take a fix version off
 jira-versions transitions KEY            the status moves the ticket allows now
 jira-versions raw KEY                    what twg sends for a ticket's fix versions, as it is
 Several versions: VERSION can be "1.7.0,1.7.1". Changes ask in the chat first, one question
-for the whole command, showing each ticket before and after. Status moves stay with acli:
-acli jira workitem transition --key KEY --status "Done".`;
+for the whole command, showing each ticket before and after. Move a ticket with
+ticket move KEY "<status>".`;
 
 export const KEY = /^[A-Z][A-Z0-9_]{0,49}-\d{1,9}$/;
 // A version's name as Jira allows it: up to 255 characters, no control characters.
@@ -296,7 +296,7 @@ export function createVersions({ twg }) {
       if (c.cmd === 'transitions') {
         const list = await twg.transitions(c.keys[0]);
         const out = list.length ? list.map((t) => `${t.name}${t.to && t.to !== t.name ? ` → ${t.to}` : ''}`).join('\n') : '(no transitions from here)';
-        return { code: 0, stdout: `${c.keys[0]} can move by:\n${out}\n\nMove it with acli: acli jira workitem transition --key ${c.keys[0]} --status "<status>"`, stderr: '', decided: 'read', target };
+        return { code: 0, stdout: `${c.keys[0]} can move by:\n${out}\n\nMove it with: ticket move ${c.keys[0]} "<status>"`, stderr: '', decided: 'read', target };
       }
       if (c.cmd === 'raw') {
         const t = await twg.fixVersions(c.keys[0]);

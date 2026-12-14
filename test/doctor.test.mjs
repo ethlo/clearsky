@@ -8,7 +8,7 @@ const fakeRun = (answers) => async (cmd, args) => answers[`${cmd} ${args.join(' 
 test('a machine with everything is ready, and says who is logged in', async () => {
   const list = await checks({ platform: 'linux', env: {}, nodeVersion: '22.4.0', has: () => true, srt: async () => true, calendars: () => [{}], browser: () => '/usr/bin/chromium',
     copilotBin: '/usr/bin/copilot',
-    run: fakeRun({ 'gh auth status': { ok: true, out: 'github.com\n  ✓ Logged in to github.com account alex (keyring)' }, 'acli jira auth status': { ok: true, out: '✓ Authenticated\n  Site: acme.atlassian.net' },
+    run: fakeRun({ 'gh auth status': { ok: true, out: 'github.com\n  ✓ Logged in to github.com account alex (keyring)' },
       'twg auth profile list -o json': { ok: true, out: '{"profiles":[{"name":"default","site":"acme.atlassian.net"}]}' } }) });
   assert.ok(ready(list));
   assert.match(list.find((c) => c.id === 'gh').detail, /alex/);

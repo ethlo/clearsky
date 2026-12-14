@@ -1,6 +1,6 @@
 # Clearsky on Windows
 
-On Windows, Clearsky runs in Linux under WSL2 (Ubuntu), and you use it from Windows: in Edge or Chrome at http://127.0.0.1:7777, or in a window of its own. WSL2 forwards that address to Windows by itself. Your logins (gh, acli) and the Copilot sandbox live in Ubuntu, exactly as on a Linux machine; links and logins open in your Windows browser.
+On Windows, Clearsky runs in Linux under WSL2 (Ubuntu), and you use it from Windows: in Edge or Chrome at http://127.0.0.1:7777, or in a window of its own. WSL2 forwards that address to Windows by itself. Your logins (gh, twg) and the Copilot sandbox live in Ubuntu, exactly as on a Linux machine; links and logins open in your Windows browser.
 
 `clearsky doctor` and the welcome page notice WSL and say what's missing there, with the command to run.
 
@@ -30,7 +30,7 @@ sudo apt install git gh wslu bubblewrap socat ripgrep
 
 - `wslu` gives `wslview`, which opens links and logins in your Windows browser.
 - `bubblewrap`, `socat` and `ripgrep` are what the Copilot sandbox uses, as on any Linux.
-- The Atlassian CLI, if you use Jira: [Atlassian's Linux instructions](https://developer.atlassian.com/cloud/acli/guides/install-acli/) (the Debian/Ubuntu ones).
+- Atlassian's twg, if you use Jira: `curl -fsSL --retry 2 https://teamwork-graph.atlassian.com/cli/install | bash` ([Atlassian's instructions](https://developer.atlassian.com/cloud/twg-cli/getting-started/installation/)).
 
 Node 22 or newer: Ubuntu's own is older, so use nvm (the installer picks it up). Then the GitHub Copilot CLI, for chats:
 
@@ -66,30 +66,16 @@ clearsky login github
 clearsky login jira
 ```
 
-Both open the login in your Windows browser. They run `gh auth login --web` and `acli jira auth login --web`, with a little help for WSL: gh gets `BROWSER=wslview`, and acli gets its own `xdg-open` that hands the link to Windows (wslview, else `rundll32.exe`). acli's login calls back to a port on 127.0.0.1, which WSL2 forwards, so it finishes on its own.
+Both open the login in your Windows browser. They run `gh auth login --web` and `twg login`, with a little help for WSL: gh gets `BROWSER=wslview`, and Clearsky opens twg's login link in Windows itself (wslview, else `rundll32.exe`).
 
-### Jira login fails at once
+### Jira login fails
 
-If `acli jira auth login --web` says `✗ Error: authentication failed` straight away and no browser opens, acli couldn't open one. On Linux acli only opens a browser when it sees a desktop (`DISPLAY` or `WAYLAND_DISPLAY`) and finds `xdg-open`, and WSL often has neither (Windows 10 has no WSLg; Ubuntu on WSL may have no `xdg-open`). It doesn't look at `BROWSER`.
+1. Log in from Clearsky's welcome page or Settings, or with `clearsky login jira`, not with `twg login` directly. Those open the link in Windows for you.
+2. Doing it by hand in a plain terminal works too: run `twg login`, answer `n` when it offers to open a browser, and open the link it prints in Windows.
+3. If the Atlassian page says you have no access, pick the work site there and log in with your work account. If it says your admin has to allow it, your Atlassian admin allows the Teamwork Graph CLI under Atlassian Administration → Connectors.
+4. Run `twg --version` and update twg if it's old (the install command above updates it).
 
-1. Log in from Clearsky's welcome page or Settings, or with `clearsky login jira`, not with `acli` directly. Those give acli what it's missing.
-2. Still failing? Clear acli's old login first, then try again:
-   ```sh
-   acli jira auth logout
-   clearsky login jira
-   ```
-3. Run `acli --version` and update acli if it's old (Atlassian's install page has the current one).
-4. Doing it by hand in a plain terminal works too:
-   ```sh
-   sudo apt install wslu xdg-utils
-   DISPLAY=:0 BROWSER=wslview acli jira auth login --web
-   ```
-   and if no browser opens, check that `wslview https://example.com` opens one.
-5. If the browser does open but the Atlassian page says you have no access, pick the work site there and log in with your work account. If it asks for an admin to approve the app, your Atlassian admin has to allow the Atlassian CLI for the site.
-
-As a last resort, acli can log in with an Atlassian API token instead of the browser, if your workplace lets you make one: `acli jira auth login --site <your-site>.atlassian.net --email <you> --token < token.txt`. Clearsky works the same either way; it only uses acli's login.
-
-Don't mix the Windows `acli.exe` and the Linux `acli`: each keeps its own login, and Clearsky in Ubuntu only sees the Linux one.
+Don't mix a Windows twg and the Linux one: each keeps its own login, and Clearsky in Ubuntu only sees the Linux one.
 
 ## 5. Its own window
 
