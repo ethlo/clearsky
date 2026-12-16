@@ -290,3 +290,22 @@ test("Maven's default http blocker mirror isn't copied from the global settings"
   const merged = mergeGlobalSettings(user, MAVEN_DEFAULT_GLOBAL.replace('</mirrors>', '<mirror><id>corp</id><mirrorOf>*</mirrorOf><url>https://mirror.example/m2</url></mirror></mirrors>'));
   assert.ok(merged.includes('mirror.example') && !merged.includes('0.0.0.0'));
 });
+
+// The repository's URL is written with a property the parent pom sets (or the child sets for
+// its parent's repository): Maven fills it in from the whole line of poms, a child's own winning.
+test("a repository URL with a property from another pom in the line still gets its host", () => {
+  const home = mkdtempSync(join(tmpdir(), 'm2-'));
+  const repo = join(home, 'repo');
+  mkdirSync(join(repo, 'app'), { recursive: true });
+  writeFileSync(join(repo, 'pom.xml'), `<project><artifactId>acme-build</artifactId>
+    <properties><acme.host>https://artifacts.acme.example</acme.host></properties></project>`);
+  mkdirSync(join(repo, 'other'));
+  writeFileSync(join(repo, 'other', 'pom.xml'), `<project><parent><groupId>com.acme</groupId><artifactId>acme-build</artifactId><version>1</version></parent>
+    <artifactId>other</artifactId><properties><acme.host>https://own.acme.example</acme.host></properties>
+    <repositories><repository><id>acme-own</id><url>\${acme.host}/r</url></repository></repositories></project>`);
+  writeFileSync(join(repo, 'app', 'pom.xml'), `<project><parent><groupId>com.acme</groupId><artifactId>acme-build</artifactId><version>1</version></parent>
+    <artifactId>app</artifactId>
+    <repositories><repository><id>acme-releases</id><url>\${acme.host}/releases</url></repository></repositories></project>`);
+  assert.deepEqual(pomHosts([join(repo, 'app')], { depth: 0 }).get('acme-releases'), ['artifacts.acme.example']);
+  assert.deepEqual(pomHosts([join(repo, 'other')], { depth: 0 }).get('acme-own'), ['own.acme.example']);
+});
