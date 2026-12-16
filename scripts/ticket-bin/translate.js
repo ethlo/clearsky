@@ -59,11 +59,12 @@ function ticketArgv(tracker, argv = []) {
     const twg = (args) => ({ bin: 'twg', args: ['jira', 'workitem', ...args] });
     if (verb === 'view') return twg(['get', key, '--fields', 'summary,status,assignee,reporter,priority,issuetype,description,labels,fixVersions', ...(o.json ? ['-o', 'json'] : [])]);
     if (verb === 'comment') {
+      // twg names the ticket --issue-id here; in `comment update`, --id is the comment's id.
       const t = textArgs(o, '--body');
       if (!t.length) return { error: 'say what to write: --body "…" or --body-file <file>' };
       if (o.edit === 'last') return { error: 'in Jira, --edit takes the comment\'s id (ticket view shows them)' };
-      if (o.edit != null) return /^\d+$/.test(o.edit) ? twg(['comment', 'update', '--id', key, '--comment-id', o.edit, ...t]) : { error: `--edit takes a comment id (got ${o.edit})` };
-      return twg(['comment', 'create', '--id', key, ...t]);
+      if (o.edit != null) return /^\d+$/.test(o.edit) ? twg(['comment', 'update', '--id', o.edit, '--issue-id', key, ...t]) : { error: `--edit takes a comment id (got ${o.edit})` };
+      return twg(['comment', 'create', '--issue-id', key, ...t]);
     }
     if (verb === 'move') {
       // Jira moves by transition, not by status: the ticket's moves are listed first, and the one

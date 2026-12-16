@@ -38,8 +38,8 @@ test('chats are told where tickets live', () => {
 
 test('`ticket` on Jira runs twg', () => {
   assert.deepEqual(ticketArgv('jira', ['view', 'pay-12']).args.slice(0, 4), ['jira', 'workitem', 'get', 'PAY-12']);
-  assert.deepEqual(ticketArgv('jira', ['comment', 'PAY-12', '--body-file', 'note.md']), { bin: 'twg', args: ['jira', 'workitem', 'comment', 'create', '--id', 'PAY-12', '--body-file', 'note.md'] });
-  assert.deepEqual(ticketArgv('jira', ['comment', 'PAY-12', '--edit', '10042', '--body-file', 'note.md']), { bin: 'twg', args: ['jira', 'workitem', 'comment', 'update', '--id', 'PAY-12', '--comment-id', '10042', '--body-file', 'note.md'] });
+  assert.deepEqual(ticketArgv('jira', ['comment', 'PAY-12', '--body-file', 'note.md']), { bin: 'twg', args: ['jira', 'workitem', 'comment', 'create', '--issue-id', 'PAY-12', '--body-file', 'note.md'] });
+  assert.deepEqual(ticketArgv('jira', ['comment', 'PAY-12', '--edit', '10042', '--body-file', 'note.md']), { bin: 'twg', args: ['jira', 'workitem', 'comment', 'update', '--id', '10042', '--issue-id', 'PAY-12', '--body-file', 'note.md'] });
   assert.match(ticketArgv('jira', ['comment', 'PAY-12', '--edit', 'last', '--body', 'x']).error, /comment's id/);
   assert.match(ticketArgv('jira', ['comment', 'PAY-12', '--edit', 'abc', '--body', 'x']).error, /comment id/);
   assert.deepEqual(ticketArgv('github', ['comment', 'acme/api#3', '--edit', 'last', '--body', 'x']).args, ['issue', 'comment', '3', '-R', 'acme/api', '--edit-last', '--body', 'x']);
