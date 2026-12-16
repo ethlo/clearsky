@@ -142,6 +142,13 @@ test('the twg door is for Jira, and reads files only from the chat\'s folders', 
   assert.equal(needs('twg', ['--help']), 'run');
   assert.equal(needs('twg', ['help', 'describe', 'jira workitem create']), 'run');
   assert.equal(needs('twg', ['jira', 'workitem', 'query', '--jql', 'project = ABC']), 'run');
+  // help only prints: never a card, wherever --help/-h or `help` sits
+  for (const a of [['jira', 'workitem', 'link', '--help'], ['jira', 'workitem', 'link', '-h'], ['jira', 'workitem', 'comment', 'create', '--id=ABC-1', '--help'], ['jira', 'workitem', 'delete', '--help'], ['jira', 'workitem', 'transition', '--help', '--transition-id', '31'], ['jira', 'help', 'workitem', 'link'], ['jira', 'workitem', 'help', 'link'], ['help', 'jira', 'workitem', 'link'], ['jira', '--help'], ['jira', 'workitem', 'link', 'list', '--id', 'ABC-1'], ['jira', 'workitem', 'link', 'types']]) assert.equal(needs('twg', a), 'run', a.join(' '));
+  // ...but not when --help may be a flag's value, or `help` comes after a change (a key)
+  assert.equal(needs('twg', ['jira', 'workitem', 'update', '--summary', '--help', '--id', 'ABC-1']), 'ask');
+  assert.equal(needs('twg', ['jira', 'workitem', 'delete', 'help']), 'ask');
+  assert.equal(needs('twg', ['jira', 'workitem', 'link', '--id', 'ABC-1', '--target', 'ABC-2']), 'ask');
+  assert.equal(needs('twg', ['jira', 'workitem', 'delete', 'list']), 'ask');
   const { twgFiles } = await import('../lib/broker.mjs');
   assert.deepEqual(twgFiles(['jira', 'workitem', 'create', '--description-file', 'a.md', '--fields-json-input=b.json', '--body-file', 'c.txt']), ['a.md', 'b.json', 'c.txt']);
   assert.deepEqual(twgFiles(['jira', 'workitem', 'query', '--fields', 'key,summary']), []);
