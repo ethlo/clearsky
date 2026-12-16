@@ -48,7 +48,7 @@ test('map: a change the proxy could not put down to one chat is no chat\'s, only
   const writes = [
     { at: '2026-01-01T10:03:00Z', where: 'github', what: 'POST acme/web/pulls', target: 'acme/web', chats: [{ id: 'c1' }], unsure: true, decided: 'auto' },
     { at: '2026-01-01T10:02:00Z', where: 'github', what: 'POST acme/api/pulls', target: 'acme/api', chats: [{ id: 'c1' }, { id: 'c2' }], decided: 'auto' },
-    { at: '2026-01-01T10:01:00Z', where: 'jira', what: 'twg jira workitem comment create --id ABC-1', target: 'ABC-1', chats: [{ id: 'c1' }], decided: 'auto' },
+    { at: '2026-01-01T10:01:00Z', where: 'jira', what: 'twg jira workitem comment create --issue-id ABC-1', target: 'ABC-1', chats: [{ id: 'c1' }], decided: 'auto' },
   ];
   const chats = buildMap(writes);
   const c1 = chats.find((c) => c.id === 'c1'), c2 = chats.find((c) => c.id === 'c2');

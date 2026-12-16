@@ -22,7 +22,7 @@ test('reads what a transition moves', () => {
   assert.deepEqual(transitionOf(move('PAY-1', 'Code review')), { keys: ['PAY-1'], transitionId: '21' });
   assert.deepEqual(transitionOf(['jira', 'workitem', 'transition', '--id', 'pay-1', '--id=PAY-2', '--transition-id=31']).keys, ['PAY-1', 'PAY-2']);
   assert.equal(transitionOf(['jira', 'workitem', 'transition', '--id', 'PAY-1']), null, 'only lists the moves');
-  assert.equal(transitionOf(['jira', 'workitem', 'comment', 'create', '--id', 'PAY-1']), null);
+  assert.equal(transitionOf(['jira', 'workitem', 'comment', 'create', '--issue-id', 'PAY-1']), null);
 });
 
 test('a person asked, or a person who reviewed, counts; Copilot, teams and the author do not', () => {

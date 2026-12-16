@@ -13,7 +13,7 @@ test('which commands go through Clearsky, and which ask', () => {
   assert.equal(needs('twg', ['jira', 'workitem', 'transition', '--id', 'ABC-1']), 'run', 'without --transition-id it only lists the moves');
   assert.equal(needs('twg', ['jira', 'workitem', 'transition', '--id', 'ABC-1', '--transition-id', '31']), 'ask');
   assert.equal(needs('twg', ['jira', 'workitem', 'transition', '--id', 'ABC-1', '--transition-id', '31'], ['twg jira workitem transition']), 'run');
-  assert.equal(needs('twg', ['jira', 'workitem', 'comment', 'create', '--id', 'ABC-1', '--body', 'x']), 'ask');
+  assert.equal(needs('twg', ['jira', 'workitem', 'comment', 'create', '--issue-id', 'ABC-1', '--body', 'x']), 'ask');
   assert.equal(needs('git', ['push']), 'no'); // GitHub's door is srt's proxy (lib/github-gate.mjs)
   assert.equal(needs('outside', ['./mvnw', 'verify']), 'ask');
   assert.equal(needs('outside', ['./mvnw', 'verify'], ['outside ./mvnw verify']), 'run');
@@ -118,11 +118,11 @@ test('twg text in a file from the chat or its scratch folder goes to Jira as an 
     assert.equal(await go(['jira', 'workitem', 'update', '--id', 'ABC-1', '--description-file', 'd.md']), 0);
     assert.equal(seen[0][1], '<h2>Goal</h2><ul><li><p>a</p></li></ul>');
     assert.deepEqual(seen[0][0].slice(-2), ['--description-format', 'html']);
-    assert.equal(await go(['jira', 'workitem', 'comment', 'create', '--id', 'ABC-1', '--body-file', join(scratch, 'c.md')]), 0);
+    assert.equal(await go(['jira', 'workitem', 'comment', 'create', '--issue-id', 'ABC-1', '--body-file', join(scratch, 'c.md')]), 0);
     assert.match(seen[1][1], /<ul><li><p>b<\/p><\/li><\/ul>/);
     // somewhere Clearsky may not read: refused, as twg would post its Markdown as it is
     writeFileSync(join(dir, 'x.md'), '## Elsewhere\n- c\n');
-    assert.equal(await go(['jira', 'workitem', 'comment', 'create', '--id', 'ABC-1', '--body-file', '../x.md']), 1);
+    assert.equal(await go(['jira', 'workitem', 'comment', 'create', '--issue-id', 'ABC-1', '--body-file', '../x.md']), 1);
     assert.equal(seen.length, 2);
     // `ticket comment` turns into the same twg command, so it goes the same way
     const ticket = fileURLToPath(new URL('../scripts/ticket-bin/ticket', import.meta.url));
@@ -130,7 +130,7 @@ test('twg text in a file from the chat or its scratch folder goes to Jira as an 
     const t = await new Promise((r) => execFile(process.execPath, [ticket, 'comment', 'ABC-1', '--body-file', join(scratch, 'c.md')],
       { cwd: work, env: { ...process.env, PATH: `${sandboxBin}:${process.env.PATH}`, CLEARSKY_TRACKER: 'jira', CLEARSKY_BROKER_SOCKET: path, CLEARSKY_BROKER_KEY: 'k1' } }, (e) => r(e ? e.code : 0)));
     assert.equal(t, 0);
-    assert.deepEqual(seen[2][0].slice(0, 6), ['jira', 'workitem', 'comment', 'create', '--id', 'ABC-1']);
+    assert.deepEqual(seen[2][0].slice(0, 6), ['jira', 'workitem', 'comment', 'create', '--issue-id', 'ABC-1']);
     assert.match(seen[2][1], /<ul>/);
   } finally { server.close(); }
 });

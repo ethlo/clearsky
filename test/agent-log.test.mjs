@@ -19,7 +19,8 @@ test('which Jira tickets and projects a twg command changes', () => {
   assert.deepEqual(jiraTargets(['jira', 'workitem', 'transition', '--id', 'ABC-1', '--id', 'ABC-2', '--transition-id', '31']), { keys: ['ABC-1', 'ABC-2'], projects: ['ABC'], bulk: false });
   assert.deepEqual(jiraTargets(['jira', 'workitem', 'create', '--space=OPS', '--summary', 'x']), { keys: [], projects: ['OPS'], bulk: false });
   assert.equal(jiraTargets(['jira', 'workitem', 'update', '--jql', 'project = ABC', '--assignee', 'x']).bulk, true);
-  assert.deepEqual(jiraTargets(['jira', 'workitem', 'comment', 'create', '--id', 'ABC-1', '--body', 'see XYZ-9']).projects, ['ABC']);
+  assert.deepEqual(jiraTargets(['jira', 'workitem', 'comment', 'create', '--issue-id', 'ABC-1', '--body', 'see XYZ-9']).projects, ['ABC']);
+  assert.deepEqual(jiraTargets(['jira', 'workitem', 'comment', 'update', '--id', '10042', '--issue-id', 'ABC-1', '--body', 'x']), { keys: ['ABC-1'], projects: ['ABC'], bulk: false }, 'the comment id is not a ticket');
 });
 
 test('the repo of a git remote, however the GitHub host is written', () => {

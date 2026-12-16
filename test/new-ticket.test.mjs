@@ -14,7 +14,7 @@ const create = (...a) => ['jira', 'workitem', 'create', ...a];
 test('a new ticket is one `twg jira workitem create`, and it always asks', () => {
   assert.ok(isCreate(create('--space', 'PAY', '--summary', 'S')));
   assert.ok(!isCreate(create('--help')), 'only its help');
-  assert.ok(!isCreate(['jira', 'workitem', 'comment', 'create', '--id', 'PAY-1']));
+  assert.ok(!isCreate(['jira', 'workitem', 'comment', 'create', '--issue-id', 'PAY-1']));
   assert.equal(needs('twg', create('--space', 'PAY'), ['twg jira workitem create']), 'ask', 'never-ask list or not');
   assert.deepEqual(createSummary(create('--space', 'PAY', '--summary', 'Fix it', '--type=Bug')), { project: 'PAY', summary: 'Fix it', type: 'Bug' });
 });
