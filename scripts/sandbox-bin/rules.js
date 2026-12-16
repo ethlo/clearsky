@@ -10,9 +10,23 @@ function twgWords(argv) {
 
 // Words that change something. `transition` lists the moves when it has no --transition-id, and
 // moves the ticket when it has one.
+// Only prints help, changes nothing: `… --help`, `… -h`, `twg help …`, `twg jira help …`. A
+// --help right after a flag that may take a value (`--summary --help`) could be that value, so
+// it doesn't count.
+function twgHelp(argv) {
+  const w = twgWords(argv), h = w.indexOf('help');
+  if (h >= 0 && !w.slice(0, h).some((x) => WRITE.test(x))) return true; // not `delete help` (a key)
+  return argv.some((a, i) => /^(--help|-h)$/.test(a) && (i === 0 || !/^-[^=]*$/.test(argv[i - 1]) || /^(--help|-h)$/.test(argv[i - 1])));
+}
+
+const READ = /^(list|get|view|show|types|search)$/;
+const NOUN = /^(link|watch|vote|attach)$/;
 const WRITE = /^(create|update|edit|delete|remove|add|set|assign|unassign|link|unlink|watch|unwatch|move|archive|restore|trash|publish|copy|clone|rank|bulk-edit|import|upload|vote|unvote|attach|log)$/;
 function twgWrites(argv) {
+  if (twgHelp(argv)) return false;
   const w = twgWords(argv);
+  // A noun that looks like a verb, then a reading verb: `jira workitem link list|get|types`.
+  if (w.length > 1 && READ.test(w[w.length - 1]) && NOUN.test(w[w.length - 2])) return false;
   if (w.includes('transition')) return argv.some((a) => a === '--transition-id' || a.startsWith('--transition-id='));
   return w.some((x) => WRITE.test(x));
 }
@@ -39,4 +53,4 @@ function twgFiles(argv) {
   return out;
 }
 
-module.exports = { twgWords, twgWrites, twgJira, twgFiles };
+module.exports = { twgWords, twgHelp, twgWrites, twgJira, twgFiles };
