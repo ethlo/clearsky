@@ -6,6 +6,10 @@ import { createInterface } from 'node:readline';
 import { CHAT, SESSIONS, plan } from './chat.mjs';
 
 const args = process.argv.slice(2);
+// The models each says it has when a session starts (Settings → Agent → Model lists them).
+const list = (current, ms) => ({ currentModelId: current, availableModels: ms.map(([modelId, name, description]) => ({ modelId, name, ...(description ? { description } : {}) })) });
+const COPILOT_MODELS = list('auto', [['auto', 'Auto', 'Picks a model for each request'], ['claude-sonnet-4.5', 'Claude Sonnet 4.5'], ['claude-opus-4.5', 'Claude Opus 4.5'], ['gpt-5', 'GPT-5'], ['gpt-5-mini', 'GPT-5 mini']]);
+const CLAUDE_MODELS = list('default', [['default', 'Default (recommended)'], ['opus', 'Opus'], ['sonnet', 'Sonnet'], ['sonnet[1m]', 'Sonnet (1M context)'], ['haiku', 'Haiku']]);
 const out = (o) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...o })}\n`);
 if (args[0] === 'skill' && args[1] === 'list') {
   process.stdout.write('Personal skills:\n  continue-work - Check status and continue\n  feature-delivery - Build a ticket from branch to PR\n  propose-solution - Find the best fix\n  review-my-queue - Draft my reviews\n  standup - Write my stand-up\n  triage-my-work - Plan my day\n');
@@ -20,7 +24,7 @@ if (args[0] === 'skill' && args[1] === 'list') {
       sid = m.params.sessionId;
       if (sid === CHAT.id) for (const u of CHAT.updates) upd(sid, u);
       out({ id: m.id, result: {} });
-    } else if (m.method === 'session/new') out({ id: m.id, result: { sessionId: sid } });
+    } else if (m.method === 'session/new') out({ id: m.id, result: { sessionId: sid, models: args.length ? COPILOT_MODELS : CLAUDE_MODELS } });
     else if (m.method === 'session/prompt' && /\bplan\b/i.test(m.params.prompt.find((b) => b.type === 'text')?.text || '')) {
       // Asked for a plan: act one out slowly, so it can be watched (DEMO_PLAN_MS a step).
       const steps = ['Find where the ledger export splits amounts', 'Write a failing test for the lost cent', 'Fix the split', 'Run the tests'], ms = Number(process.env.DEMO_PLAN_MS) || 6000;

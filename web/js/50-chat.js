@@ -1055,7 +1055,8 @@ function drawAgent() {
     sel.title = started ? `This chat runs in ${(i.agents || []).find((a) => a.name === chat.agent)?.label || chat.agent}` : 'The agent for this chat (Auto: Settings → Agent decides by its folder and repo)';
   }
   const a = agentShown();
-  $('#cp-models').innerHTML = (a.models || i.models || []).map((m) => `<option value="${esc(m)}">`).join('');
+  // [{ id, name }] as the agent lists them (Settings → Agent → Model).
+  $('#cp-models').innerHTML = (a.models || i.models || []).map((m) => `<option value="${esc(m.id)}"${m.name !== m.id ? ` label="${esc(m.name)}"` : ''}>`).join('');
   $('#cp-effort').innerHTML = `<option value="">Balanced</option>${(a.efforts || []).map((e) => `<option>${esc(e)}</option>`).join('')}`;
   $('#cp-effort').value = cpPrefs.effort || '';
   // Claude Code has no effort picker here.
