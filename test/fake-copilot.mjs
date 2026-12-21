@@ -36,7 +36,8 @@ if (args[0] === 'skill' && args[1] === 'list') {
     }
     else if (m.method === 'session/new') {
       if (process.env.FAKE_COPILOT_IDS === 'random') sid = `acp-${Math.random().toString(16).slice(2, 10)}`;
-      out({ id: m.id, result: { sessionId: sid } });
+      // The models it offers, as Copilot lists them (lib/agent-models.mjs).
+      out({ id: m.id, result: { sessionId: sid, models: { currentModelId: 'auto', availableModels: [{ modelId: 'auto', name: 'Auto' }, { modelId: 'claude-sonnet-4.5', name: 'Claude Sonnet 4.5' }, { modelId: 'gpt-5', name: 'GPT-5', description: 'OpenAI' }] } } });
       upd(sid, { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'standup', description: 'Write my stand-up' }, { name: 'review', description: 'Review changes', input: { hint: 'what' } }] });
     }
     else if (m.method === 'session/prompt') {

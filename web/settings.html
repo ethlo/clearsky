@@ -102,6 +102,9 @@
   input, select, textarea { width: 100%; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong);
     border-radius: 7px; padding: 6px 9px; }
   input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .model-pick { display: flex; gap: 8px; align-items: center; }
+  .model-pick select { flex: 1; min-width: 0; }
+  .model-pick button { flex: none; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 14px; padding: 0; border-top: 0; } /* not the app's list rows */
   section button, section .btn { font: inherit; font-size: 13px; font-weight: 500; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong);
     border-radius: 7px; height: 30px; padding: 0 12px; display: inline-flex; align-items: center; }
@@ -262,9 +265,9 @@
     <label for="AGENT_CLAUDE_FOR">Use Claude Code for<span class="more">The same for Claude Code: say <code>~/dev/private</code> or your own GitHub user, and those chats run in Claude Code while work stays in Copilot.</span></label>
     <input id="AGENT_CLAUDE_FOR" data-key="AGENT_CLAUDE_FOR" data-list data-item="~/dev/private" placeholder="nothing set" spellcheck="false">
     <p class="hint" style="margin:0 0 4px">Defaults for a new chat. A chat's own pickers still change that chat.</p>
-    <label for="AGENT_MODEL">Model</label>
-    <input id="AGENT_MODEL" data-key="AGENT_MODEL" list="cp-models" placeholder="Copilot's default" spellcheck="false">
-    <datalist id="cp-models"></datalist>
+    <label for="AGENT_MODEL">Model<span class="more">The models each installed agent offers you, as the agent itself lists them: Clearsky asks it when this page opens (once a day at most) and whenever a chat starts. <b>Ask again</b> asks right away, for instance after your plan changed. A model of the other agent is left out of that agent's chats, which then use their own default.</span></label>
+    <div class="model-pick"><select id="AGENT_MODEL" data-key="AGENT_MODEL"><option value="">Agent's default</option></select><button type="button" class="secondary" id="models-ask">Ask again</button></div>
+    <p class="hint" id="models-when"></p>
     <label for="AGENT_EFFORT">Reasoning effort</label>
     <select id="AGENT_EFFORT" data-key="AGENT_EFFORT"></select>
     <label for="AGENT_PERMISSION">Access</label>
@@ -486,6 +489,40 @@ $('#demo-start').onclick = async () => {
   catch (e) { tab?.close(); $('#demo-msg').textContent = e.message; }
 };
 // Team pack: join one, or fetch the one you joined again (Update).
+// ---------------------------------------------------------------- models
+// Settings → Agent → Model: each installed agent's models as it lists them, the default agent's
+// first. The agent is asked again when its list is missing or a day old (once per page), or on
+// Ask again; a saved model no agent lists stays, marked so.
+const MODELS_STALE = 24 * 36e5;
+const modelsAsked = new Set(), modelsFailed = new Map();
+const ago = (t) => { const m = Math.round((Date.now() - t) / 6e4); return m < 2 ? 'just now' : m < 120 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+function drawModels(i, saved = $('#AGENT_MODEL').value) {
+  const agents = (i.agents || []).filter((a) => a.available || a.name === i.agent?.name)
+    .sort((a, b) => (b.name === i.agent?.name) - (a.name === i.agent?.name));
+  const opt = (m) => `<option value="${esc(m.id)}"${m.description ? ` title="${esc(m.description)}"` : ''}>${esc(m.name)}${m.name !== m.id ? ` · ${esc(m.id)}` : ''}</option>`;
+  const listedHere = agents.some((a) => (a.models || []).some((m) => m.id === saved));
+  $('#AGENT_MODEL').innerHTML = `<option value="">${esc(i.agent?.label || 'The agent')}'s default</option>`
+    + (saved && !listedHere ? `<option value="${esc(saved)}">${esc(saved)} (not listed now)</option>` : '')
+    + agents.map((a) => (agents.length > 1 ? `<optgroup label="${esc(a.label)}">${(a.models || []).map(opt).join('')}</optgroup>` : (a.models || []).map(opt).join(''))).join('');
+  $('#AGENT_MODEL').value = saved;
+  $('#models-when').textContent = agents.map((a) => `${a.label}: ${a.listed ? `listed ${ago(a.listed.at)}${a.listed.version ? ` by version ${a.listed.version}` : ''}` : modelsFailed.has(a.name) ? `couldn't ask (${modelsFailed.get(a.name)}), so models you have used` : modelsAsked.has(a.name) ? 'asking…' : 'models you have used'}`).join(' · ');
+  for (const a of agents) if (a.available && (!a.listed || Date.now() - a.listed.at > MODELS_STALE) && !modelsAsked.has(a.name)) askModels(a.name);
+}
+async function askModels(name) {
+  modelsAsked.add(name);
+  modelsFailed.delete(name);
+  try { await post('/api/copilot/models', { agent: name }); } catch (e) { modelsFailed.set(name, e.message); }
+  const i = await fetch('/api/copilot').then((r) => r.json()).catch(() => null);
+  if (i) drawModels(i);
+}
+$('#models-ask').onclick = async () => {
+  const b = $('#models-ask');
+  b.disabled = true;
+  const i = await fetch('/api/copilot').then((r) => r.json()).catch(() => ({}));
+  modelsAsked.clear();
+  try { await Promise.all((i.agents || []).filter((a) => a.available).map((a) => askModels(a.name))); } finally { b.disabled = false; }
+};
+
 async function drawTeam() {
   const t = (await (await fetch('/api/team')).json()).team;
   if (!t) return;
@@ -656,9 +693,8 @@ function render(s) {
   if (!loadMemory.done) { loadMemory.done = true; loadMemory(); }
   // The choices come from Copilot itself (models you've used, its access modes).
   fetch('/api/copilot').then((r) => r.json()).then((i) => {
-    $('#cp-models').innerHTML = (i.models || []).map((m) => `<option value="${esc(m)}">`).join('');
+    drawModels(i, cp.model || '');
     if (i.agent) $('#agent-now').innerHTML = `Chats run in <b>${esc(i.agent.product)}</b>${i.agent.available ? '' : `, which isn't installed: <code>${esc(i.agent.install?.command || '')}</code>`}${i.rules ? ', unless a list below says otherwise' : ''}.`;
-    $('#AGENT_MODEL').placeholder = i.agent?.name === 'claude' ? "Claude Code's default" : "Copilot's default";
     // Claude Code has no effort setting here.
     $('#AGENT_EFFORT').hidden = $('label[for="AGENT_EFFORT"]').hidden = !(i.efforts || []).length;
     $('#AGENT_EFFORT').innerHTML = `<option value="">Copilot's default</option>${(i.efforts || []).map((e) => `<option>${esc(e)}</option>`).join('')}`;
