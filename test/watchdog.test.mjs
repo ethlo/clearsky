@@ -11,6 +11,17 @@ test('which turn endings look unfinished', () => {
   assert.equal(unfinished({ stopReason: 'end_turn', text: 'Now let me check the CI run:' }), 'mid-step');
   assert.equal(unfinished({ stopReason: 'end_turn', text: 'I can also add a test if you like. Let me know.' }), null);
   assert.equal(unfinished({ stopReason: 'end_turn', text: '' }), 'silent');
+  // Hands the next step to you, even with a promise for after: it waits for you.
+  const handover = 'You can run them yourself:\n\n1. Start both jobs:\n```\nrun-job a\nrun-job b\n```\n\n'
+    + 'Once they show `success`, tell me and I\'ll check the logs.';
+  assert.equal(unfinished({ stopReason: 'end_turn', text: handover }), null);
+  assert.equal(unfinished({ stopReason: 'end_turn', text: 'When you\'ve restarted it, I\'ll look at the log again.' }), null);
+  assert.equal(unfinished({ stopReason: 'end_turn', text: 'I\'ll pick this up again after you run the migration.' }), null);
+  assert.equal(unfinished({ stopReason: 'end_turn', text: 'Please run `make deploy`; I\'ll verify it afterwards.' }), null);
+  assert.equal(unfinished({ stopReason: 'end_turn', text: 'I\'m waiting for you to approve the push.' }), null);
+  // …but its own waits still count as going on.
+  assert.equal(unfinished({ stopReason: 'end_turn', text: 'Once the build passes, I\'ll open the PR.' }), 'said-more');
+  assert.equal(unfinished({ stopReason: 'end_turn', text: 'I\'m waiting for the CI run to finish.' }), 'said-more');
   assert.equal(unfinished({ stopReason: 'max_tokens', text: 'x' }), 'cut-off');
   assert.equal(unfinished({ stopReason: 'max_turn_requests' }), 'turn-limit');
   assert.equal(unfinished({ error: 'Copilot stopped (exit 1)' }), 'error');
