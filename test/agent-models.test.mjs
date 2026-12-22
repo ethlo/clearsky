@@ -59,3 +59,19 @@ test('the pickers show what the agent listed, else the fallbacks; Claude Code ta
     assert.equal(validModel('x;rm'), false);
   } finally { if (was == null) delete process.env.CLEARSKY_MODELS_CACHE; else process.env.CLEARSKY_MODELS_CACHE = was; }
 });
+
+test('Settings can narrow the models chats offer; no model (the default) is always allowed', async () => {
+  const { allowedModels, modelAllowed, offeredModels } = await import('../lib/agents.mjs');
+  const { validate } = await import('../lib/settings.mjs');
+  const ms = [{ id: 'auto', name: 'Auto' }, { id: 'gpt-5', name: 'GPT-5' }, { id: 'sonnet[1m]', name: 'Sonnet' }];
+  assert.deepEqual(offeredModels(ms, {}), ms, 'nothing set: all of them');
+  const env = { AGENT_MODELS: ' gpt-5, sonnet[1m] ,' };
+  assert.deepEqual(allowedModels(env), ['gpt-5', 'sonnet[1m]']);
+  assert.deepEqual(offeredModels(ms, env).map((m) => m.id), ['gpt-5', 'sonnet[1m]']);
+  assert.equal(modelAllowed('gpt-5', env), true);
+  assert.equal(modelAllowed('auto', env), false);
+  assert.equal(modelAllowed('', env), true);
+  assert.equal(modelAllowed('anything', {}), true);
+  assert.doesNotThrow(() => validate({ AGENT_MODELS: 'gpt-5, sonnet[1m]' }));
+  assert.throws(() => validate({ AGENT_MODELS: 'gpt 5' }), /model names/);
+});

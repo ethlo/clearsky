@@ -105,6 +105,10 @@
   .model-pick { display: flex; gap: 8px; align-items: center; }
   .model-pick select { flex: 1; min-width: 0; }
   .model-pick button { flex: none; }
+  .model-offer { display: grid; grid-template-columns: repeat(auto-fill, minmax(15em, 1fr)); gap: 2px 16px; margin: 4px 0 8px; }
+  .model-offer h4 { grid-column: 1 / -1; margin: 6px 0 0; font-size: 12px; font-weight: 600; color: var(--text-2); }
+  .model-offer label { display: flex; gap: 6px; align-items: center; margin: 0; font-weight: normal; cursor: pointer; }
+  .model-offer input { width: auto; margin: 0; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 14px; padding: 0; border-top: 0; } /* not the app's list rows */
   section button, section .btn { font: inherit; font-size: 13px; font-weight: 500; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong);
     border-radius: 7px; height: 30px; padding: 0 12px; display: inline-flex; align-items: center; }
@@ -268,6 +272,9 @@
     <label for="AGENT_MODEL">Model<span class="more">The models each installed agent offers you, as the agent itself lists them: Clearsky asks it when this page opens (once a day at most) and whenever a chat starts. <b>Ask again</b> asks right away, for instance after your plan changed. A model of the other agent is left out of that agent's chats, which then use their own default.</span></label>
     <div class="model-pick"><select id="AGENT_MODEL" data-key="AGENT_MODEL"><option value="">Agent's default</option></select><button type="button" class="secondary" id="models-ask">Ask again</button></div>
     <p class="hint" id="models-when"></p>
+    <label>Offered in chats<span class="more">The models a chat's model picker offers, next to its agent picker. Untick the ones you don't want to see or use there; a chat can't pick a model that isn't ticked. All ticked (the default) also offers models an agent adds later.</span></label>
+    <div class="model-offer" id="models-offer"></div>
+    <input type="hidden" id="AGENT_MODELS" data-key="AGENT_MODELS">
     <label for="AGENT_EFFORT">Reasoning effort</label>
     <select id="AGENT_EFFORT" data-key="AGENT_EFFORT"></select>
     <label for="AGENT_PERMISSION">Access</label>
@@ -336,7 +343,7 @@
     <input id="AGENT_NUDGES" data-key="AGENT_NUDGES" inputmode="numeric" spellcheck="false" placeholder="3" style="max-width:8em">
     <label for="AGENT_NUDGE_MINUTES">Nudge after (minutes) and stuck after (minutes)<span class="more">How long a chat stays quiet after its turn before the nudge, so you can answer first (1 to 60, empty is 2); and how long a turn may go with no word and nothing running before it counts as stuck (5 to 120, empty is 15). A build or test that's running never counts as stuck.</span></label>
     <div class="row"><input id="AGENT_NUDGE_MINUTES" data-key="AGENT_NUDGE_MINUTES" inputmode="numeric" spellcheck="false" placeholder="2" style="max-width:8em"> <input id="AGENT_STUCK_MINUTES" data-key="AGENT_STUCK_MINUTES" aria-label="Stuck after, in minutes" inputmode="numeric" spellcheck="false" placeholder="15" style="max-width:8em"></div>
-    <div class="row"><button class="save" data-keys="AGENT_MODEL,AGENT_EFFORT,AGENT_PERMISSION,AGENT_CWD,AGENT_FOLDERS,AGENT_ASSISTED_ALLOW,AGENT_SANDBOX,AGENT_SANDBOX_TOKEN,AGENT_HOOK_AFTER_EDIT,AGENT_HOOK_BEFORE_DONE,AGENT_HOOK_RETRIES,AGENT_REVIEW_ROUNDS,AGENT_REVIEW_REQUIRED,AGENT_REVIEWERS,AGENT_REVIEW_MODEL,AGENT_WORKTREES,AGENT_DISCLOSE,AGENT_READ,AGENT_DOMAINS,AGENT_READ_HOSTS,AGENT_SEND_HOSTS,AGENT_VM_IMAGES,AGENT_HOST_CONTAINERS,AGENT_GATE_RULES,AGENT_VM_CPUS,AGENT_VM_MEMORY_GB,AGENT_BUILDS,AGENT_VM_MAX,AGENT_VM_IMAGE_CACHE_GB,AGENT_NUDGES,AGENT_NUDGE_MINUTES,AGENT_STUCK_MINUTES,CLEARSKY_AGENT,AGENT_COPILOT_FOR,AGENT_CLAUDE_FOR">Save</button><span class="msg"></span></div>
+    <div class="row"><button class="save" data-keys="AGENT_MODEL,AGENT_MODELS,AGENT_EFFORT,AGENT_PERMISSION,AGENT_CWD,AGENT_FOLDERS,AGENT_ASSISTED_ALLOW,AGENT_SANDBOX,AGENT_SANDBOX_TOKEN,AGENT_HOOK_AFTER_EDIT,AGENT_HOOK_BEFORE_DONE,AGENT_HOOK_RETRIES,AGENT_REVIEW_ROUNDS,AGENT_REVIEW_REQUIRED,AGENT_REVIEWERS,AGENT_REVIEW_MODEL,AGENT_WORKTREES,AGENT_DISCLOSE,AGENT_READ,AGENT_DOMAINS,AGENT_READ_HOSTS,AGENT_SEND_HOSTS,AGENT_VM_IMAGES,AGENT_HOST_CONTAINERS,AGENT_GATE_RULES,AGENT_VM_CPUS,AGENT_VM_MEMORY_GB,AGENT_BUILDS,AGENT_VM_MAX,AGENT_VM_IMAGE_CACHE_GB,AGENT_NUDGES,AGENT_NUDGE_MINUTES,AGENT_STUCK_MINUTES,CLEARSKY_AGENT,AGENT_COPILOT_FOR,AGENT_CLAUDE_FOR">Save</button><span class="msg"></span></div>
     <h3 id="cost" style="margin-top:28px">Credits and cost<span class="more">The <a href="/#usage">Usage</a> page adds up the AI credits every chat used, from Copilot's own session logs, and shows what they cost. Credits become dollars at the price below (check your Copilot plan), and dollars become your currency at your rate. With the live rate on, Clearsky looks the rate up once a day from the European Central Bank's public rates (frankfurter.dev, no account or token); if that fails it uses your rate.</span></h3>
     <label for="COPILOT_CREDIT_USD">Dollars per credit</label>
     <input id="COPILOT_CREDIT_USD" data-key="COPILOT_CREDIT_USD" inputmode="decimal" spellcheck="false" placeholder="0.01" style="max-width:8em">
@@ -496,15 +503,38 @@ $('#demo-start').onclick = async () => {
 const MODELS_STALE = 24 * 36e5;
 const modelsAsked = new Set(), modelsFailed = new Map();
 const ago = (t) => { const m = Math.round((Date.now() - t) / 6e4); return m < 2 ? 'just now' : m < 120 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
-function drawModels(i, saved = $('#AGENT_MODEL').value) {
+let modelsInfo = null;
+// Ticked models → AGENT_MODELS: empty when all are ticked, so models an agent adds later show
+// too. A saved name no agent lists now is kept.
+function offerChanged() {
+  const boxes = [...document.querySelectorAll('#models-offer input')];
+  const listed = new Set(boxes.map((b) => b.value));
+  const keep = $('#AGENT_MODELS').value.split(',').map((m) => m.trim()).filter((m) => m && !listed.has(m));
+  const on = boxes.filter((b) => b.checked).map((b) => b.value);
+  $('#AGENT_MODELS').value = on.length === boxes.length && !keep.length ? '' : [...new Set([...on, ...keep])].join(', ');
+  if (modelsInfo) drawModels(modelsInfo, $('#AGENT_MODEL').value, { boxes: false });
+}
+$('#models-offer').addEventListener('change', offerChanged);
+function drawModels(i, saved = $('#AGENT_MODEL').value, { boxes = true } = {}) {
+  modelsInfo = i;
+  const allowed = $('#AGENT_MODELS').value.split(',').map((m) => m.trim()).filter(Boolean);
+  const offered = (m) => !allowed.length || allowed.includes(m.id);
   const agents = (i.agents || []).filter((a) => a.available || a.name === i.agent?.name)
     .sort((a, b) => (b.name === i.agent?.name) - (a.name === i.agent?.name));
   const opt = (m) => `<option value="${esc(m.id)}"${m.description ? ` title="${esc(m.description)}"` : ''}>${esc(m.name)}${m.name !== m.id ? ` · ${esc(m.id)}` : ''}</option>`;
-  const listedHere = agents.some((a) => (a.models || []).some((m) => m.id === saved));
+  const listedHere = agents.some((a) => (a.models || []).some((m) => m.id === saved && offered(m)));
   $('#AGENT_MODEL').innerHTML = `<option value="">${esc(i.agent?.label || 'The agent')}'s default</option>`
-    + (saved && !listedHere ? `<option value="${esc(saved)}">${esc(saved)} (not listed now)</option>` : '')
-    + agents.map((a) => (agents.length > 1 ? `<optgroup label="${esc(a.label)}">${(a.models || []).map(opt).join('')}</optgroup>` : (a.models || []).map(opt).join(''))).join('');
+    + (saved && !listedHere ? `<option value="${esc(saved)}">${esc(saved)} (${agents.some((a) => (a.models || []).some((m) => m.id === saved)) ? 'not offered in chats' : 'not listed now'})</option>` : '')
+    + agents.map((a) => (agents.length > 1 ? `<optgroup label="${esc(a.label)}">${(a.models || []).filter(offered).map(opt).join('')}</optgroup>` : (a.models || []).filter(offered).map(opt).join(''))).join('');
   $('#AGENT_MODEL').value = saved;
+  // One box per model, by agent; the same name under two agents is one box (it's one name).
+  if (boxes) {
+    const seen = new Set();
+    $('#models-offer').innerHTML = agents.map((a) => {
+      const ms = (a.models || []).filter((m) => !seen.has(m.id) && seen.add(m.id));
+      return ms.length ? `${agents.length > 1 ? `<h4>${esc(a.label)}</h4>` : ''}${ms.map((m) => `<label${m.description ? ` title="${esc(m.description)}"` : ''}><input type="checkbox" value="${esc(m.id)}"${offered(m) ? ' checked' : ''}>${esc(m.name)}</label>`).join('')}` : '';
+    }).join('');
+  }
   $('#models-when').textContent = agents.map((a) => `${a.label}: ${a.listed ? `listed ${ago(a.listed.at)}${a.listed.version ? ` by version ${a.listed.version}` : ''}` : modelsFailed.has(a.name) ? `couldn't ask (${modelsFailed.get(a.name)}), so models you have used` : modelsAsked.has(a.name) ? 'asking…' : 'models you have used'}`).join(' · ');
   for (const a of agents) if (a.available && (!a.listed || Date.now() - a.listed.at > MODELS_STALE) && !modelsAsked.has(a.name)) askModels(a.name);
 }
@@ -657,6 +687,7 @@ function render(s) {
   um.innerHTML = cp.unmounted?.length ? `Not in Clearsky's container: ${cp.unmounted.map((f) => `<code>${esc(f)}</code>`).join(', ')}. Save, then run <code>clearsky docker up</code> on your machine: it mounts the folders set here (Clearsky restarts).` : '';
   $('#AGENT_CWD').value = cp.cwd || '';
   $('#AGENT_MODEL').value = cp.model || '';
+  $('#AGENT_MODELS').value = cp.models || '';
   $('#CLEARSKY_AGENT').value = cp.agent || '';
   $('#AGENT_COPILOT_FOR').value = cp.copilotFor || '';
   $('#AGENT_CLAUDE_FOR').value = cp.claudeFor || '';
