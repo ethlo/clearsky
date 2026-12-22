@@ -12,6 +12,17 @@ or **Settings → Plugins → Grafana → Add**. That's `github:ethlo/clearsky-g
 
 Then set **Grafana environments** on its page under Settings → Plugins (one row per environment, `name=https://address`), and log in to each with your browser there, or give Viewer tokens. A team pack can set the environments for everyone (`GRAFANA_INSTANCES`, `GRAFANA_ASK`).
 
+## Watches
+
+From 1.2.0 it also offers four checks for Clearsky's watches (Schedules → Only when). Each one is a fixed query run on the schedule, with no AI:
+
+- **New kinds of log lines:** lines matching a LogQL query, grouped by kind (ids, numbers, times, addresses and quoted values left out). It fires on a kind the watch hasn't seen in 7 days.
+- **Log lines over a limit:** more matching lines in the window than the limit.
+- **No log lines:** lines that should keep coming have stopped.
+- **A metric over or under a limit:** the latest value of a PromQL series.
+
+A check on an environment that asks every time runs only after you approve that exact check. While the VPN is off, a check is skipped instead of failing.
+
 ## Develop
 
 ```sh

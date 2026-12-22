@@ -4,7 +4,7 @@
 
 let schedData = { schedules: [], running: [], sandbox: true };
 let schedEdit = null; // the schedule being changed ('new' for a new one)
-const SC_TEXT = { working: ['Running', 'green'], 'needs-you': ['Needs your OK', 'amber'], done: ['Done', 'green'], failed: ['Didn’t run', 'red'], missed: ['Missed', 'gray'], skipped: ['Skipped', 'gray'], queued: ['Waiting', 'gray'], stopped: ['Stopped', 'amber'] };
+const SC_TEXT = { skipped: ['Nothing to report', 'gray'], working: ['Running', 'green'], 'needs-you': ['Needs your OK', 'amber'], done: ['Done', 'green'], failed: ['Didn’t run', 'red'], missed: ['Missed', 'gray'], queued: ['Waiting', 'gray'], stopped: ['Stopped', 'amber'] };
 
 async function loadSchedules() {
   try { schedData = await getJson('/api/schedules'); } catch { return; }
@@ -18,9 +18,35 @@ function schedForm(s) {
     <label>Name<input name="name" required maxlength="80" value="${esc(v.name)}" placeholder="Morning CI check"></label>
     <label>When<input name="when" required value="${esc(v.whenText)}" placeholder="weekdays 08:30"><small>weekdays 08:30 · mon,thu 16:15 · every 2h · every 15m · cron 0 9 * * 1-5</small></label>
     <label>Folder<input name="cwd" value="${esc(v.cwd || '')}" placeholder="${esc(chat.cwd || '~/dev/your-repo')} (optional)"><small>Where the chat works; empty: your first folder.</small></label>
-    <label class="wide">What the chat should do<textarea name="prompt" required rows="4" data-talk spellcheck="true" placeholder="Check CI on my open PRs. For each failing one, find the cause and say what you'd change. Don't push anything.">${esc(v.prompt)}</textarea></label>
+    <label class="wide">Only when<select name="check">${checkOptions(v.watch?.check)}</select><small>Nothing picked: a chat every time. A check runs a fixed query first, with no AI, and a chat starts only when it finds something.</small></label>
+    <div class="wide sc-watch" data-sc-watch>${watchFields(v.watch)}</div>
+    <label class="wide">What the chat should do<textarea name="prompt" rows="4" data-talk spellcheck="true" placeholder="Check CI on my open PRs. For each failing one, find the cause and say what you'd change. Don't push anything.">${esc(v.prompt)}</textarea></label>
     <div class="sc-fb"><button type="submit" class="icon-btn small primary">${s ? 'Save' : 'Add schedule'}</button><button type="button" class="icon-btn small" data-sc-cancel>Cancel</button><span class="sc-err"></span></div></form>`;
 }
+// The checks plugins offer (lib/watches.mjs), and the settings of the one picked.
+function checkOptions(picked) {
+  const list = schedData.checks || [];
+  return `<option value="">Always: no check</option>${list.map((c) => `<option value="${esc(c.id)}"${c.id === picked ? ' selected' : ''}>${esc(c.pluginLabel)}: ${esc(c.label)}</option>`).join('')}`
+    + (picked && !list.some((c) => c.id === picked) ? `<option value="${esc(picked)}" selected>${esc(picked)} (not offered now)</option>` : '');
+}
+function watchFields(w, checkId = w?.check) {
+  const c = (schedData.checks || []).find((x) => x.id === checkId);
+  if (!c) return '';
+  const val = (k) => w?.check === c.id ? w.params?.[k] ?? '' : '';
+  const fields = c.params.map((p) => `<label>${esc(p.label)}${p.choices
+    ? `<select name="p_${esc(p.key)}"${p.required ? ' required' : ''}>${p.choices.map((x) => `<option${x === val(p.key) ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`
+    : `<input name="p_${esc(p.key)}" value="${esc(val(p.key))}" placeholder="${esc(p.placeholder)}"${p.required ? ' required' : ''}>`}${p.hint ? `<small>${esc(p.hint)}</small>` : ''}</label>`).join('');
+  const onlyNew = w?.check === c.id ? w.onlyNew : c.onlyNew;
+  return `${c.about ? `<p class="sc-about">${esc(c.about)}</p>` : ''}${fields}
+    <label>Then<select name="then"><option value="chat"${w?.then !== 'notify' ? ' selected' : ''}>Start a chat about it</option><option value="notify"${w?.then === 'notify' ? ' selected' : ''}>Just tell me (phone push)</option></select></label>
+    <label class="sc-check"><input type="checkbox" name="onlyNew"${onlyNew ? ' checked' : ''}> Only what's new<small>Fire only on items this watch hasn't seen in 7 days.</small></label>
+    <label>Quiet for (min)<input name="cooldownMinutes" type="number" min="0" value="${esc(w?.cooldownMinutes ?? 60)}"><small>The same finding doesn't fire again for this long.</small></label>
+    <label>Chats a day, at most<input name="chatsPerDay" type="number" min="0" max="48" value="${esc(w?.chatsPerDay ?? 4)}"><small>After that it only tells you.</small></label>`;
+}
+document.addEventListener('change', (e) => {
+  const sel = e.target.closest('.sc-form select[name=check]');
+  if (sel) sel.closest('form').querySelector('[data-sc-watch]').innerHTML = watchFields(null, sel.value);
+});
 
 function drawSchedules() {
   const el = $('#schedules');
@@ -31,13 +57,18 @@ function drawSchedules() {
   const rows = list.map((s) => {
     if (schedEdit === s.id) return `<div class="sc-r">${schedForm(s)}</div>`;
     const last = s.runs?.[0];
-    const [txt, tone] = last ? SC_TEXT[last.status] || [last.status, 'gray'] : [];
+    const waitsOk = last?.detail?.approval && s.needsApproval;
+    const [txt, tone] = waitsOk ? ['Waiting for your approval', 'amber'] : last ? SC_TEXT[last.status] || [last.status, 'gray'] : [];
     const running = (schedData.running || []).includes(s.id);
-    return `<div class="sc-r${s.paused ? ' paused' : ''}"><div class="ho-m"><div class="ho-t">${esc(s.name)} <span class="sc-when">${icon('clock', 12)}${esc(s.whenText)}</span></div>
+    const check = s.watch && (schedData.checks || []).find((c) => c.id === s.watch.check);
+    const watchLine = s.watch ? `<div class="sc-note">Watches: ${esc(check ? `${check.pluginLabel}: ${check.label}` : s.watch.check)}${s.watch.params?.env ? ` in ${esc(s.watch.params.env)}` : ''}${s.watch.params?.query ? ` · <code>${esc(s.watch.params.query)}</code>` : ''} · then ${s.watch.then === 'notify' ? 'tells you' : 'starts a chat'}</div>` : '';
+    const approveLine = s.needsApproval ? `<div class="sc-note"><span class="lbl amber"><i></i>Needs your approval</span> This check reads ${esc(s.watch.params?.env || 'an environment')}, which asks every time. Approve this exact check to let it run; changing it asks again.</div>` : '';
+    return `<div class="sc-r${s.paused ? ' paused' : ''}"><div class="ho-m"><div class="ho-t">${esc(s.name)} <span class="sc-when">${icon('clock', 12)}${esc(s.whenText)}</span></div>${watchLine}${approveLine}
       <div class="ho-s">${s.paused ? 'Paused' : s.next ? `Next ${esc(whenAt(s.next))}` : ''}${s.cwd ? ` · ${esc(tilde(s.cwd))}` : ''}
         ${last ? ` · Last <span class="lbl ${tone}"><i></i>${esc(txt)}</span> ${esc(ago(last.at))}` : ''}</div>
-      ${last?.note ? `<div class="sc-note">${esc(last.note)}</div>` : ''}</div>
+      ${last?.note && !waitsOk ? `<div class="sc-note">${esc(last.note)}</div>` : ''}</div>
       <div class="ho-a">${last?.session ? `<button class="icon-btn small" data-ho-chat="${esc(last.session)}" data-cwd="${esc(last.cwd || s.cwd || '')}">Open chat</button>` : ''}
+        ${s.needsApproval ? `<button class="icon-btn small primary" data-sc="approve" data-id="${esc(s.id)}">Approve check</button>` : ''}
         <button class="icon-btn small" data-sc="run" data-id="${esc(s.id)}"${running ? ' disabled' : ''}>${running ? 'Running…' : 'Run now'}</button>
         <button class="icon-btn small" data-sc="${s.paused ? 'resume' : 'pause'}" data-id="${esc(s.id)}">${s.paused ? 'Resume' : 'Pause'}</button>
         <button class="icon-btn small" data-sc-edit="${esc(s.id)}">Edit</button>
@@ -67,7 +98,9 @@ document.addEventListener('submit', async (e) => {
   e.preventDefault();
   const id = f.dataset.scForm, d = Object.fromEntries(new FormData(f));
   try {
-    const r = await post('/api/schedules', { action: id === 'new' ? 'add' : 'edit', id, schedule: { name: d.name, when: d.when, cwd: d.cwd ? untildeHome(d.cwd) : '', prompt: d.prompt } });
+    const watch = d.check ? { check: d.check, params: Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith('p_')).map(([k, x]) => [k.slice(2), x])),
+      then: d.then, onlyNew: !!d.onlyNew, cooldownMinutes: d.cooldownMinutes, chatsPerDay: d.chatsPerDay } : null;
+    const r = await post('/api/schedules', { action: id === 'new' ? 'add' : 'edit', id, schedule: { name: d.name, when: d.when, cwd: d.cwd ? untildeHome(d.cwd) : '', prompt: d.prompt, watch } });
     schedEdit = null; schedData.schedules = r.schedules; drawSchedules();
   } catch (err) { f.querySelector('.sc-err').textContent = err.message; }
 });

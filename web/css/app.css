@@ -1242,8 +1242,14 @@ a.u-row:hover { background: var(--accent-soft); }
 .sc-form { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; padding: 4px 0; }
 .sc-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 500; color: var(--text-2); }
 .sc-form label.wide { grid-column: 1 / -1; }
-.sc-form input, .sc-form textarea { font: inherit; font-size: 13px; font-weight: 400; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; padding: 6px 8px; }
+.sc-form input, .sc-form textarea, .sc-form select { font: inherit; font-size: 13px; font-weight: 400; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; padding: 6px 8px; }
 .sc-form small { font-weight: 400; color: var(--muted); font-size: 11.5px; }
+.sc-watch { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; gap: 10px 14px; }
+.sc-watch:empty { display: none; }
+.sc-watch .sc-about { grid-column: 1 / -1; margin: 0; font-size: 12.5px; color: var(--text-2); }
+.sc-form label.sc-check { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.sc-form label.sc-check small { flex-basis: 100%; }
+.sc-note code { font-size: 11.5px; }
 .sc-fb { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
 .sc-err { color: var(--red); font-size: 12.5px; }
 @media (max-width: 640px) { .sc-r { flex-direction: column; align-items: stretch; } .sc-form { grid-template-columns: minmax(0, 1fr); } }
@@ -1421,6 +1427,7 @@ a.u-row:hover { background: var(--accent-soft); }
 /* 🎤 in the corner of a text box (web/js/12-talk.js); the chat box has its own in its bar. */
 .talk-wrap { position: relative; display: block; }
 .talk-wrap > textarea { padding-right: 36px; }
+.sc-form .talk-wrap > textarea { width: 100%; box-sizing: border-box; }
 .talk-mic { position: absolute; right: 14px; bottom: 6px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px;
   background: none; color: var(--muted); cursor: pointer; }
 .talk-mic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

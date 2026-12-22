@@ -12,7 +12,7 @@
     {
       "name": "grafana",
       "folder": "clearsky-grafana",
-      "from": "github:ethlo/clearsky-grafana#v1.1.0"
+      "from": "github:ethlo/clearsky-grafana#v1.2.0"
     },
     {
       "name": "slack-mcp",
