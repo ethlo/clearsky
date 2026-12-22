@@ -7,7 +7,8 @@ import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { parseManifest, parseSpec, addPlugin, removePlugin, listPlugins, loadPlugins, migrateBundled, readRegistry, fetchPlugin, readManifest, codeDir, BUNDLED, treeHash,
   sourceKey, withRef, pinOf, ghCredential, remoteRefs, checkPlugin, updatePlugin, preparePlugin, reachChanges, versionOf, readCatalog, bundledDir, PLUGIN_LENDS, offered } from '../lib/plugins.mjs';
-import { sandboxedSource, runPlugin, pluginSrtSettings, cleanEnv, srtWrap } from '../lib/plugin-sandbox.mjs';
+import { sandboxedSource, runPlugin, pluginSrtSettings, cleanEnv, srtWrap, srtCli } from '../lib/plugin-sandbox.mjs';
+const srtCliInstalled = () => !!srtCli();
 import { hook, asList } from '../lib/sources.mjs';
 
 const tmp = (p) => mkdtempSync(join(tmpdir(), `clearsky-${p}-`));
@@ -169,6 +170,40 @@ test('the sandbox: its hosts only, its own folders only, no secrets', () => {
   assert.ok(s.filesystem.allowRead.includes('/home/u/.nvm/versions/node/v22'));
   assert.ok(!s.filesystem.allowRead.some((x) => x === home || x.includes('/dev')));
   assert.deepEqual(Object.keys(cleanEnv({ PATH: '/bin', GITHUB_TOKEN: 'x', SLACK_TOKEN: 'y', HOME: home, CLEARSKY_SOME: 'z' })).sort(), ['HOME', 'NODE_USE_ENV_PROXY', 'PATH']);
+});
+
+test('on Linux a plugin has a /tmp of its own: the machine\'s is hidden, apart from srt\'s sockets', () => {
+  const s = pluginSrtSettings({ code: '/h/c', data: '/h/d', run: '/h/r', sockets: '/tmp/clearsky-1000/plugin-x', home: '/h', platform: 'linux', uid: 1000 });
+  assert.ok(s.filesystem.denyRead.includes('/tmp'));
+  assert.ok(s.filesystem.allowRead.includes('/tmp/clearsky-1000/plugin-x'));
+  assert.ok(!s.filesystem.allowWrite.some((x) => x.startsWith('/tmp')), 'a /tmp in allowWrite would be the machine\'s');
+  const mac = pluginSrtSettings({ code: '/h/c', data: '/h/d', run: '/h/r', sockets: '/tmp/x', home: '/h', platform: 'darwin', uid: 501 });
+  assert.ok(!mac.filesystem.denyRead.includes('/tmp') && !mac.filesystem.allowRead.includes('/tmp/x'));
+});
+
+const onPath = (b) => (process.env.PATH || '').split(':').some((d) => d && existsSync(join(d, b)));
+const bwrapRuns = () => { try { execFileSync('bwrap', ['--ro-bind', '/', '/', 'true'], { stdio: 'ignore' }); return true; } catch { return false; } };
+test('in the real sandbox: a plugin can\'t see the machine\'s /tmp, and can write its own temporary files', { skip: !(process.platform === 'linux' && ['bwrap', 'socat', 'rg'].every(onPath) && srtCliInstalled() && bwrapRuns()) && 'needs srt and its tools on Linux' }, async () => {
+  const other = tmp('other-program');
+  writeFileSync(join(other, 'secret.txt'), 'not for plugins');
+  const code = tmp('probe');
+  writeFileSync(join(code, 'source.mjs'), `import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+export default { async fetch() {
+  const r = {};
+  try { r.secret = readFileSync(${JSON.stringify(join(other, 'secret.txt'))}, 'utf8'); } catch (e) { r.secret = e.code; }
+  try { r.tmp = readdirSync('/tmp'); } catch (e) { r.tmp = e.code; }
+  try { writeFileSync(tmpdir() + '/t.txt', 'x'); r.tmpdir = 'written'; } catch (e) { r.tmpdir = e.code; }
+  try { writeFileSync('/tmp/plugin-was-here.txt', 'x'); r.slashTmp = 'written'; } catch (e) { r.slashTmp = e.code; }
+  return r;
+} };`);
+  const meta = { name: 'probe', label: 'Probe', pluginDir: code, pluginManifest: { entry: 'source.mjs', hosts: [], clis: [] } };
+  const { data } = await runPlugin(meta, 'collect', {}, { root: join(tmp('root'), 'plugins') });
+  assert.equal(data.secret, 'ENOENT', 'another program\'s file in /tmp is hidden');
+  assert.ok(data.tmp.every((n) => n.startsWith('clearsky-')), `only the way to srt's sockets shows: ${data.tmp}`);
+  assert.equal(data.tmpdir, 'written');
+  assert.equal(data.slashTmp, 'written');
+  assert.ok(!existsSync('/tmp/plugin-was-here.txt'), 'what it writes in /tmp stays in its own');
 });
 
 test('a plugin that must run outside the sandbox is added only when you trust it', async () => {
