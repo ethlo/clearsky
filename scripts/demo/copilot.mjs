@@ -32,9 +32,12 @@ if (args[0] === 'skill' && args[1] === 'list') {
       steps.forEach((_, i) => setTimeout(() => {
         upd(s, plan(i, steps));
         if (i === 0) upd(s, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'The export divides amounts before rounding; find where.' } });
-        const cmd = ['rg -n "split" src/main/java/com/acme/ledger', 'Edit src/test/java/com/acme/ledger/CsvExportTest.java', 'Edit src/main/java/com/acme/ledger/CsvExport.java', './mvnw -q test -pl ledger'][i];
-        const said = ['CsvExport.java:41:    long part = total / parts; // split', '+ assertEquals(10001, sum(export(100.01, 3)))', '- long part = total / parts;\n+ long part = Math.floorDiv(total, parts);', 'Tests run: 48, Failures: 0, Errors: 0'][i];
-        upd(s, { sessionUpdate: 'tool_call', toolCallId: `p${i}`, title: cmd, kind: i === 0 || i === 3 ? 'execute' : 'edit', status: 'pending', rawInput: { command: cmd.replace(/^Edit /, '') } });
+        else upd(s, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: '\n' } }); // as Copilot does between steps: thinking with no words
+        // Agents name a step by its whole command, a script written inline included.
+        const script = `cd ~/dev/acme/payments-api && python3 - <<'EOF'\nf = 'src/main/java/com/acme/ledger/CsvExport.java'\ns = open(f).read()\nold = 'long part = total / parts;'\nassert s.count(old) == 1, old\ns = s.replace(old, 'long part = Math.floorDiv(total, parts);')\nopen(f, 'w').write(s)\nEOF\ngit diff --stat`;
+        const cmd = ['rg -n "split" src/main/java/com/acme/ledger', 'Edit src/test/java/com/acme/ledger/CsvExportTest.java', script, './mvnw -q test -pl ledger'][i];
+        const said = ['CsvExport.java:41:    long part = total / parts; // split', '+ assertEquals(10001, sum(export(100.01, 3)))', ' src/main/java/com/acme/ledger/CsvExport.java | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)', 'Tests run: 48, Failures: 0, Errors: 0'][i];
+        upd(s, { sessionUpdate: 'tool_call', toolCallId: `p${i}`, title: cmd, kind: i === 1 ? 'edit' : 'execute', status: 'pending', rawInput: { command: cmd.replace(/^Edit /, '') } });
         setTimeout(() => upd(s, { sessionUpdate: 'tool_call_update', toolCallId: `p${i}`, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: said } }] }), ms / 2);
       }, i * ms));
       setTimeout(() => { upd(s, plan(steps.length, steps)); upd(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Done: the export keeps every cent now (demo).' } }); out({ id, result: { stopReason: 'end_turn' } }); }, steps.length * ms);

@@ -115,6 +115,8 @@ document.addEventListener('keydown', (e) => {
 });
 // While the panel is open, keep the dots fresh.
 setInterval(() => { if (!$('#chat').hidden && !document.hidden) loadLinks(); }, 10_000);
+// Back to this window: what the open chat did meanwhile shows now, not at the next tick.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#chat').hidden) loadLinks(); });
 
 // The header under the title: what this chat is about, where it runs and where it's at.
 function itemIndex() {
@@ -347,13 +349,26 @@ function autoMsg(text) {
   const nl = body.indexOf('\n');
   const head = nl < 0 ? body : body.slice(0, nl), rest = nl < 0 ? '' : body.slice(nl + 1).replace(/^The last lines of its output:\n```\n?|\n?```(?=\nAll of it)/g, '');
   const kind = /^Background job/.test(head) ? (/ finished: exit 0/.test(head) ? 'ok' : 'bad') : 'nudge';
-  return addMsg(`auto a-${kind}`, `<span class="auto-who">${icon(kind === 'nudge' ? 'refresh' : 'source', 12)} Clearsky</span>${esc(head).replace(/`([^`]+)`/g, '<code>$1</code>')}${rest.trim() ? `<details><summary>Output</summary><pre>${esc(rest.trim())}</pre></details>` : ''}`);
+  // A job's command in a short line too; the whole of it heads the fold.
+  const cmds = [];
+  const said = head.split(/`([^`]+)`/).map((x, n) => { if (!(n % 2)) return esc(x); const short = stepLine(x); if (short !== x) cmds.push(x); return `<code>${esc(short)}</code>`; }).join('');
+  const fold = [...cmds, rest.trim()].filter(Boolean).join('\n\n');
+  return addMsg(`auto a-${kind}`, `<span class="auto-who">${icon(kind === 'nudge' ? 'refresh' : 'source', 12)} Clearsky</span>${said}${fold ? `<details><summary>Output</summary><pre>${esc(fold)}</pre></details>` : ''}`);
 }
 // A chat Clearsky woke (a job ended, a nudge) while you look at it: follow that turn here.
+// A turn that started and ended between two looks: the chat is read again, so its answer shows.
+// A turn shown here to its end counts as seen (sawTurn).
+const sawTurn = (id, n) => { if (n != null && id === chat.session) chat.turnSeen = { id, n }; };
 function followAutoTurn() {
-  if (!chat.turns || chat.stop || chat.following || $('#chat').hidden) return;
-  const me = (cpLinks.live || []).find((x) => x.id === chat.session);
-  if (!me?.here || (me.status !== 'working' && me.status !== 'needs-you')) return;
+  const me = chat.turns ? (cpLinks.live || []).find((x) => x.id === chat.session) : null;
+  if (!me?.here) return;
+  const seen = chat.turnSeen?.id === chat.session ? chat.turnSeen.n : null;
+  chat.turnSeen = { id: chat.session, n: me.turnNo };
+  if (chat.stop || chat.following || $('#chat').hidden) return;
+  if (me.status !== 'working' && me.status !== 'needs-you') {
+    if (seen != null && me.turnNo > seen) openSession(chat.session, chat.cwd);
+    return;
+  }
   chat.following = true;
   // The chat is on screen already: follow the new turn below it (it replays what it said so far),
   // rather than reading the whole chat again first. That read starts a second agent on a busy
@@ -1099,6 +1114,16 @@ function planCard(g, running) {
 }
 // When each line happened (local time), and how long a step took.
 const clock = (ms) => (ms ? new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '');
+// A step's name in one line of at most STEP_LINE characters: its first line, without a leading
+// `cd <folder> &&` (the folder is the chat's), cut short with "…".
+const STEP_LINE = 90;
+function stepLine(title) {
+  const lines = String(title).trim().split('\n');
+  let t = lines[0].replace(/^cd\s+("[^"]*"|'[^']*'|\S+)\s*&&\s*/, '').trim() || lines[0].trim();
+  if (t.length > STEP_LINE) t = `${t.slice(0, STEP_LINE - 1).trimEnd()}…`;
+  else if (lines.length > 1) t += ' …';
+  return t;
+}
 const took = (a, b) => { const s = Math.round((b - a) / 1000); return s < 1 ? '' : s < 90 ? `${s}s` : `${Math.round(s / 60)} min`; };
 const stamp = (ms) => (ms ? `<time class="at" datetime="${new Date(ms).toISOString()}">${clock(ms)}</time>` : '');
 const sinceNow = (ms) => { const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`; };
@@ -1123,7 +1148,8 @@ function renderAnswer(segs, running = false) {
     }
     if (g.type === 'text') return md(g.text);
     // Its thinking, folded (as a terminal shows it dimmed); a picture it answered with.
-    if (g.type === 'thought') return `<details class="thought" data-fold="${i}"${g.open ? ' open' : ''}><summary>Thinking</summary>${md(g.text)}</details>`;
+    // (Thinking with no words in it, which some agents send between steps, isn't shown at all.)
+    if (g.type === 'thought') return g.text?.trim() ? `<details class="thought" data-fold="${i}"${g.open ? ' open' : ''}><summary>Thinking</summary>${md(g.text)}</details>` : '';
     if (g.type === 'image') return `<img class="ans-img" alt="A picture from ${esc(agentNow())}" src="data:${esc(g.mime)};base64,${esc(g.data)}">`;
     if (g.type === 'plan') return planCard(g, running);
     if (g.type === 'tool' && resumed && g.status === 'failed' && (!g.title || g.title === 'Tool')) return '';
@@ -1131,9 +1157,13 @@ function renderAnswer(segs, running = false) {
       // A finished step is a quiet check; only failed, stopped or running ones say so in words.
       const done = g.status === 'completed';
       const said = [done ? '' : (g.status || '').replace('_', ' '), g.end && g.start ? took(g.start, g.end) : ''].filter(Boolean).join(' · ');
-      const row = `${stamp(g.start || g.at)}<span>${icon('tool', 13)}</span>${esc(g.title || 'Tool')}<i>${done ? '<b>✓</b>' : ''}${esc(said)}</i>`;
+      // One short line: an agent that names a step by its whole command (a script, a heredoc)
+      // gets its first line, cut short; the whole of it is in the fold.
+      const title = g.title || 'Tool', short = stepLine(title);
+      const row = `${stamp(g.start || g.at)}<span>${icon('tool', 13)}</span><span class="tool-t">${esc(short)}</span><i>${done ? '<b>✓</b>' : ''}${esc(said)}</i>`;
       // What the step ran and what it gave back, a click away (the title alone hid both).
-      const input = g.input && g.input !== g.title ? `<code class="tool-in">${esc(g.input)}</code>` : '';
+      const full = g.input && g.input !== title ? g.input : short !== title ? title : '';
+      const input = full ? `<code class="tool-in">${esc(full)}</code>` : '';
       if (!input && !g.output) return `<div class="tool s-${esc(g.status || 'pending')}">${row}</div>`;
       return `<details class="tool-d" data-fold="${i}"${g.open ? ' open' : ''}><summary class="tool s-${esc(g.status || 'pending')}">${row}</summary>${input}${g.output ? `<pre class="tool-out">${esc(g.output)}</pre>` : ''}</details>`;
     }
@@ -1497,6 +1527,7 @@ async function send(text, extra = {}) {
     else if (e.type === 'cwd') { if (here()) { chat.cwd = e.cwd; drawCtx(); } segs.push({ type: 'note', text: `Working in ${e.cwd}`, at: e.at }); }
     else if (e.type === 'note') { segs.push({ type: 'note', text: e.text, at: e.at }); if (/^(GitHub|Jira):/.test(e.text)) setTimeout(drawChanges, 300); }
     if (e.type === 'done' || e.type === 'error') { ended = true; setTimeout(drawOutputs, 500); }
+    if (e.type === 'done') sawTurn(mine.id || chat.session, e.turnNo);
   };
   let ended = false;
   const ctrl = new AbortController();
@@ -1592,7 +1623,7 @@ async function attachLive(id) {
         else if (e.type === 'permission' || e.type === 'error') segs.push(e);
         else if (e.type === 'permission-done') { const g = segs.find((x) => x.type === 'permission' && x.id === e.id); if (g && !g.answered) g.answered = e.expired ? e.note || 'Not answered before the turn ended' : 'Answered'; }
         else if (e.type === 'note') { segs.push({ type: 'note', text: e.text, at: e.at }); if (/^(GitHub|Jira):/.test(e.text)) setTimeout(drawChanges, 300); }
-        else if (e.type === 'done') done = true;
+        else if (e.type === 'done') { done = true; sawTurn(id, e.turnNo); }
       }
       draw();
     }
