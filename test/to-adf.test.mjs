@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toAdf, twgTextArgs, isWiki } from '../lib/to-adf.mjs';
+import { toAdf, twgTextArgs, isWiki, adfToJiraHtml } from '../lib/to-adf.mjs';
 
 const kinds = (doc) => doc.content.map((b) => b.type);
 
@@ -38,7 +38,7 @@ test('twg arguments: Markdown and wiki text go as HTML with the format flag; pla
   assert.deepEqual(twgTextArgs(['--body', adf], () => ''), ['--body', adf]);
   assert.deepEqual(twgTextArgs(['--body', '## Done', '--body-format', 'markdown'], () => ''), ['--body', '## Done', '--body-format', 'markdown']);
   const t = twgTextArgs(['jira', 'workitem', 'transition', '--id', 'A-1', '--transition-id', '3', '--transition-comment=**done**'], () => '');
-  assert.deepEqual(t.slice(-4), ['--transition-comment', '<p><b>done</b></p>', '--transition-comment-format', 'html']);
+  assert.deepEqual(t.slice(-4), ['--transition-comment', '<p><strong>done</strong></p>', '--transition-comment-format', 'html']);
 });
 
 test('twg arguments: files are read from the chat\'s folder and go on absolute, converted into a new file', () => {
@@ -58,4 +58,51 @@ test('plain ADF holding wiki text is found again', async () => {
   assert.equal(hasLiteralMarkup('h3. Goal\nFix'), true);
   assert.equal(hasLiteralMarkup('Just a sentence. And another - with a dash.'), false);
   assert.equal(plainAdfText(toAdf('## Real\n\ntext')), null);
+});
+
+// Tags and attributes twg's HTML check accepts (taken from twg 1.6.1); any other one fails
+// the whole command. class is only taken with set values, so none is written at all.
+const TWG_ATTRS = {
+  a: ['href'], code: ['data-language'], div: ['data-type'], ol: ['start'], details: [], summary: [], br: [], p: [], em: [], strong: [], s: [], u: [], sub: [], sup: [],
+  h1: [], h2: [], h3: [], h4: [], h5: [], h6: [], ul: [], li: [], blockquote: [], pre: [], hr: [], table: [], tr: [], th: [], td: [],
+};
+const twgRejects = (html) => {
+  const bad = [];
+  for (const [, tag, attrs] of html.matchAll(/<([a-z0-9]+)([^>]*)>/g)) {
+    if (!TWG_ATTRS[tag]) { bad.push(`<${tag}>`); continue; }
+    for (const [, name] of attrs.matchAll(/([\w-]+)=/g)) if (!TWG_ATTRS[tag].includes(name)) bad.push(`${name} on <${tag}>`);
+  }
+  return bad;
+};
+
+test('HTML for twg: plain links and <strong>, no target/rel or <b>', () => {
+  const md = 'See [the docs](https://example.com/docs) and https://example.com/a?b=1&c=2 for **why**, *how* and ~~not~~ `code`.';
+  assert.equal(adfToJiraHtml(toAdf(md)), '<p>See <a href="https://example.com/docs">the docs</a> and <a href="https://example.com/a?b=1&amp;c=2">https://example.com/a?b=1&amp;c=2</a> for <strong>why</strong>, <em>how</em> and <s>not</s> <code>code</code>.</p>');
+  assert.equal(adfToJiraHtml(toAdf('Read [the guide|https://example.com/g] and +this+ *now*.\n\nh3. Next')), '<p>Read <a href="https://example.com/g">the guide</a> and <u>this</u> <strong>now</strong>.</p><h3>Next</h3>');
+  assert.equal(adfToJiraHtml(toAdf('[x](javascript:alert(1))')), '<p>[x](javascript:alert(1))</p>');
+});
+
+test('HTML for twg: everything the converter writes is on twg\'s list', () => {
+  const md = '# Title\n\n## Steps\n1. **Bold [link](https://example.com)** first\n   - nested _em_\n2. second\n\n> quoted with https://example.com/q\n\n---\n\n```java\nint a = 1 < 2;\n```\n\n| a | **b** |\n|---|---|\n| [c](https://example.com/c) | `d` |';
+  const wiki = 'h2. Goal\n* one *bold*\n** two\n# three\n\n{panel}\nA panel with [a link|https://example.com/p]\n{panel}\n\n{quote}\nquoted\n{quote}\n\n{code:sql}\nselect 1\n{code}\n\n||h1||h2||\n|c1|-gone-|\n\nbq. a quote line';
+  for (const src of [md, wiki]) {
+    const html = adfToJiraHtml(toAdf(src));
+    assert.deepEqual(twgRejects(html), [], html);
+  }
+  const html = adfToJiraHtml(toAdf(wiki));
+  assert.match(html, /<div data-type="panel-info"><p>A panel with <a href="https:\/\/example.com\/p">a link<\/a><\/p><\/div>/);
+  assert.match(html, /<pre><code data-language="sql">select 1<\/code><\/pre>/);
+  assert.match(html, /<table><tr><th><p>h1<\/p><\/th>/);
+});
+
+test('HTML for twg: ADF from elsewhere keeps to the list too', () => {
+  const doc = { type: 'doc', content: [
+    { type: 'panel', attrs: { panelType: '"><x>' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'p' }] }] },
+    { type: 'taskList', content: [{ type: 'taskItem', attrs: { state: 'DONE' }, content: [{ type: 'text', text: 'done' }] }] },
+    { type: 'expand', attrs: { title: 'More' }, content: [{ type: 'paragraph', content: [{ type: 'status', attrs: { text: 'OK' } }] }] },
+    { type: 'codeBlock', attrs: { language: '"x' }, content: [{ type: 'text', text: '<b>' }] },
+  ] };
+  const html = adfToJiraHtml(doc);
+  assert.deepEqual(twgRejects(html), [], html);
+  assert.equal(html, '<div data-type="panel-info"><p>p</p></div><ul><li><p>☑ done</p></li></ul><details><summary>More</summary><p>OK</p></details><pre><code>&lt;b&gt;</code></pre>');
 });
