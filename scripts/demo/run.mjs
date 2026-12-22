@@ -293,7 +293,9 @@ writeFileSync(join(conf, 'links.json'), JSON.stringify({ groups: [
 let app;
 const start = () => {
   app = spawn(process.execPath, [join(here, '..', '..', 'bin', 'clearsky.mjs'), 'serve', '--port', String(port)], {
-    stdio: 'inherit', env: { PATH: process.env.PATH, HOME: home, CLEARSKY_DEMO: '1', CLEARSKY_DEMO_HOME: home, CLEARSKY_COPILOT_HOME: copilotHome, CLEARSKY_SUPERVISED: '1', TZ: process.env.TZ, LANG: 'en_GB.UTF-8' },
+    stdio: 'inherit', env: { PATH: process.env.PATH, HOME: home, CLEARSKY_DEMO: '1', CLEARSKY_DEMO_HOME: home, CLEARSKY_COPILOT_HOME: copilotHome, CLEARSKY_SUPERVISED: '1', TZ: process.env.TZ, LANG: 'en_GB.UTF-8',
+      // The demo behind a tunnel, as Clearsky itself would be (lib/access.mjs).
+      ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k === 'CLEARSKY_ALLOWED_HOSTS' || k.startsWith('CLEARSKY_CF_ACCESS_'))) },
   });
   app.on('exit', (code) => {
     if (code === 75) return start();
