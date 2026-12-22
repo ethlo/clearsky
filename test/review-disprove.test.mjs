@@ -50,12 +50,13 @@ const asker = (answers) => {
 const verdict = (o) => `\`\`\`verdict\n${JSON.stringify(o)}\n\`\`\``;
 const finding = (o = {}) => ({ severity: 'major', file: 'a.js', line: 3, what: 'off by one', case: 'last item', fix: 'use <=', ...o });
 const plan = [{ role: 'acceptance' }, { role: 'code' }];
+const stages = [{ plan, focused: true }];
 
 test('no blocker or major finding: no checker runs, and it is ready', async () => {
   const { ask, asked } = asker({ acceptance: verdict({ verdict: 'ready', summary: 's', findings: [] }), code: verdict({ verdict: 'fix_first', summary: 's', findings: [finding({ severity: 'minor' })] }) });
-  const r = await runReview({ plan, ctx: { goal: 'g', change }, ask });
+  const r = await runReview({ stages, ctx: { goal: 'g', change }, ask });
   assert.equal(r.v.verdict, 'ready');
-  assert.equal(r.check, null);
+  assert.deepEqual(r.checks, []);
   assert.deepEqual(asked.map((a) => a.role), ['acceptance', 'code']);
 });
 
@@ -65,7 +66,7 @@ test('the checker disproves the only major finding: ready, and the chat is told 
     code: verdict({ verdict: 'fix_first', summary: 's', findings: [finding(), finding({ severity: 'minor', what: 'typo in message' })] }),
     disprove: block({ checks: [{ id: 'F1', holds: false, why: 'a.js:1 stops before the last item' }, { id: 'F2', holds: true, why: 'a.js:9' }] }),
   });
-  const r = await runReview({ plan, ctx: { goal: 'g', change }, ask, model: 'other-model' });
+  const r = await runReview({ stages, ctx: { goal: 'g', change }, ask, model: 'other-model' });
   assert.equal(r.v.verdict, 'ready');
   assert.deepEqual(r.v.findings.map((x) => x.what), ['typo in message']);
   assert.equal(r.v.dropped[0].why, 'a.js:1 stops before the last item');
@@ -81,14 +82,14 @@ test('a finding that holds keeps it fix first', async () => {
     code: verdict({ verdict: 'ready', summary: 's', findings: [] }),
     disprove: block({ checks: [{ id: 'F1', holds: true, why: 'nothing calls it (grep)' }] }),
   });
-  const r = await runReview({ plan, ctx: { goal: 'g', change }, ask });
+  const r = await runReview({ stages, ctx: { goal: 'g', change }, ask });
   assert.equal(r.v.verdict, 'fix_first');
   assert.match(renderVerdict(r.v), /1\. major: a\.js:3: not wired up \(acceptance\)/);
 });
 
 test('a checker with no readable answer lets every finding stand, marked unchecked', async () => {
   const { ask } = asker({ acceptance: verdict({ verdict: 'ready', summary: 's', findings: [] }), code: verdict({ verdict: 'fix_first', summary: 's', findings: [finding()] }), disprove: 'I think they are all fine.' });
-  const r = await runReview({ plan, ctx: { goal: 'g', change }, ask });
+  const r = await runReview({ stages, ctx: { goal: 'g', change }, ask });
   assert.equal(r.v.verdict, 'fix_first');
   assert.equal(r.v.unchecked, true);
   assert.equal(r.v.findings.length, 1);
@@ -97,7 +98,7 @@ test('a checker with no readable answer lets every finding stand, marked uncheck
 
 test('an unreadable reviewer makes the review unreadable, and no checker runs', async () => {
   const { ask, asked } = asker({ acceptance: 'hmm', code: verdict({ verdict: 'fix_first', summary: 's', findings: [finding()] }) });
-  const r = await runReview({ plan, ctx: { goal: 'g', change }, ask });
+  const r = await runReview({ stages, ctx: { goal: 'g', change }, ask });
   assert.equal(r.v.ok, false);
   assert.equal(asked.length, 2);
 });
@@ -110,4 +111,72 @@ test('the checker gets the findings, the goal and the code, is told not to add a
   assert.equal(disproveModel({ AGENT_REVIEW_MODEL: 'a, b' }), 'a');
   assert.equal(disproveModel({ AGENT_MODEL: 'm' }), 'm');
   assert.equal(disproveModel({}), undefined);
+});
+
+import { reviewDepth, reviewStages, reviewPrompt } from '../lib/review.mjs';
+
+test('review depth: focused rounds, the full pass before ready by default; full or focused on request', () => {
+  assert.equal(reviewDepth({}), 'focused-then-full');
+  assert.equal(reviewDepth({ AGENT_REVIEW_DEPTH: 'Full' }), 'full');
+  assert.equal(reviewDepth({ AGENT_REVIEW_DEPTH: 'nonsense' }), 'focused-then-full');
+  const roles = (env) => reviewStages(env).map((s) => [s.focused, s.plan.map((p) => p.role)]);
+  assert.deepEqual(roles({}), [[true, ['acceptance', 'code']], [false, ['contracts', 'claims']]]);
+  assert.deepEqual(roles({ AGENT_REVIEW_DEPTH: 'full' }), [[false, ['acceptance', 'code', 'contracts', 'claims']]]);
+  assert.deepEqual(roles({ AGENT_REVIEW_DEPTH: 'focused', AGENT_REVIEWERS: 'code' }), [[true, ['all']]]);
+  assert.deepEqual(reviewStages({ AGENT_REVIEW_MODEL: 'a, b' })[1].plan.map((p) => p.model), ['b', 'b'], 'the hunters use the code reviewer\'s model');
+  assert.match(reviewPrompt({ goal: 'g', change, role: 'code', focused: true }), /focused round: report bugs/);
+  assert.doesNotMatch(reviewPrompt({ goal: 'g', change, role: 'code' }), /focused round/);
+  assert.match(reviewPrompt({ goal: 'g', change, role: 'contracts' }), /contracts hunter[\s\S]*every caller/);
+  assert.match(reviewPrompt({ goal: 'g', change, role: 'claims' }), /claims hunter[\s\S]*acceptance criterion/);
+});
+
+const two = [{ plan, focused: true }, { plan: [{ role: 'contracts' }, { role: 'claims' }], focused: false }];
+const empty = verdict({ verdict: 'ready', summary: 's', findings: [] });
+
+test('the full pass runs only once the focused round says ready, and its findings go through the checker too', async () => {
+  const { ask, asked } = asker({
+    acceptance: empty, code: verdict({ verdict: 'ready', summary: 's', findings: [finding({ severity: 'minor', what: 'nit' })] }),
+    contracts: verdict({ verdict: 'fix_first', summary: 's', findings: [finding({ what: 'caller passes a string' })] }), claims: empty,
+    disprove: block({ checks: [{ id: 'F2', holds: true, why: 'b.js:4 passes "3"' }] }),
+  });
+  const progress = [];
+  const r = await runReview({ stages: two, ctx: { goal: 'g', change }, ask, progress: (t) => progress.push(t) });
+  assert.deepEqual(asked.map((a) => a.role), ['acceptance', 'code', 'contracts', 'claims', 'disprove']);
+  assert.match(asked[0].prompt, /focused round/);
+  assert.doesNotMatch(asked[2].prompt, /focused round/);
+  assert.match(asked[4].prompt, /F2 \[major\] a\.js:3: caller passes a string/, 'ids go on from the first stage');
+  assert.doesNotMatch(asked[4].prompt, /nit/, 'the checker sees only this stage\'s findings');
+  assert.equal(r.v.verdict, 'fix_first');
+  assert.deepEqual(r.v.findings.map((x) => [x.id, x.what]), [['F2', 'caller passes a string'], ['F1', 'nit']]);
+  assert.equal(r.stages, 2);
+  assert.match(progress[0], /focused review says ready; the full pass \(contracts and claims\)/);
+});
+
+test('a focused round that says fix first skips the full pass', async () => {
+  const { ask, asked } = asker({ acceptance: empty, code: verdict({ verdict: 'fix_first', summary: 's', findings: [finding()] }), disprove: block({ checks: [{ id: 'F1', holds: true, why: 'y' }] }) });
+  const r = await runReview({ stages: two, ctx: { goal: 'g', change }, ask });
+  assert.equal(r.v.verdict, 'fix_first');
+  assert.equal(r.stages, 1);
+  assert.deepEqual(asked.map((a) => a.role), ['acceptance', 'code', 'disprove']);
+});
+
+test('ready after both stages, with what the checker dropped from each', async () => {
+  const { ask } = asker({
+    acceptance: empty, code: verdict({ verdict: 'fix_first', summary: 's', findings: [finding()] }),
+    contracts: verdict({ verdict: 'fix_first', summary: 's', findings: [finding({ what: 'x' })] }), claims: empty,
+  });
+  const dropAll = async (p, o) => (o.role === 'disprove'
+    ? { role: 'disprove', v: o.parse(block({ checks: (p.match(/^F\d+/gm) || []).map((id) => ({ id, holds: false, why: `no ${id}` })) })) }
+    : ask(p, o));
+  const r = await runReview({ stages: two, ctx: { goal: 'g', change }, ask: dropAll });
+  assert.equal(r.v.verdict, 'ready');
+  assert.equal(r.stages, 2);
+  assert.deepEqual(r.v.dropped.map((x) => [x.id, x.why]), [['F1', 'no F1'], ['F2', 'no F2']]);
+});
+
+test('an unreadable hunter makes the round unreadable', async () => {
+  const { ask } = asker({ acceptance: empty, code: empty, contracts: empty, claims: 'no block' });
+  const r = await runReview({ stages: two, ctx: { goal: 'g', change }, ask });
+  assert.equal(r.v.ok, false);
+  assert.match(r.v.error, /the claims hunter: there is no ```verdict block/);
 });
