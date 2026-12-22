@@ -52,7 +52,11 @@ function drawSchedules() {
   const el = $('#schedules');
   if (!el || $('#v-schedules').hidden) return;
   const list = schedData.schedules || [];
-  $('#sc-sub').textContent = list.length ? `${list.filter((s) => !s.paused).length} on` : '';
+  const allPaused = schedData.paused;
+  $('#sc-sub').textContent = allPaused ? 'All paused' : list.length ? `${list.filter((s) => !s.paused).length} on` : '';
+  $('#sc-all').textContent = allPaused ? 'Resume all' : 'Pause all';
+  $('#sc-all').hidden = !list.length && !allPaused;
+  const pausedBar = allPaused ? `<div class="sc-paused"><span class="lbl amber"><i></i>All paused</span> since ${esc(whenAt(new Date(allPaused).toISOString()))}. Nothing runs on its own until you resume; their due times are noted as skipped. Run now still works.</div>` : '';
   const warn = schedData.sandbox ? '' : '<div class="err">Scheduled chats run only in the sandbox, and it isn’t installed here. See <a href="/welcome">the set-up check</a>.</div>';
   const rows = list.map((s) => {
     if (schedEdit === s.id) return `<div class="sc-r">${schedForm(s)}</div>`;
@@ -64,7 +68,7 @@ function drawSchedules() {
     const watchLine = s.watch ? `<div class="sc-note">Watches: ${esc(check ? `${check.pluginLabel}: ${check.label}` : s.watch.check)}${s.watch.params?.env ? ` in ${esc(s.watch.params.env)}` : ''}${s.watch.params?.query ? ` · <code>${esc(s.watch.params.query)}</code>` : ''} · then ${s.watch.then === 'notify' ? 'tells you' : 'starts a chat'}</div>` : '';
     const approveLine = s.needsApproval ? `<div class="sc-note"><span class="lbl amber"><i></i>Needs your approval</span> This check reads ${esc(s.watch.params?.env || 'an environment')}, which asks every time. Approve this exact check to let it run; changing it asks again.</div>` : '';
     return `<div class="sc-r${s.paused ? ' paused' : ''}"><div class="ho-m"><div class="ho-t">${esc(s.name)} <span class="sc-when">${icon('clock', 12)}${esc(s.whenText)}</span></div>${watchLine}${approveLine}
-      <div class="ho-s">${s.paused ? 'Paused' : s.next ? `Next ${esc(whenAt(s.next))}` : ''}${s.cwd ? ` · ${esc(tilde(s.cwd))}` : ''}
+      <div class="ho-s">${s.paused || allPaused ? 'Paused' : s.next ? `Next ${esc(whenAt(s.next))}` : ''}${s.cwd ? ` · ${esc(tilde(s.cwd))}` : ''}
         ${last ? ` · Last <span class="lbl ${tone}"><i></i>${esc(txt)}</span> ${esc(ago(last.at))}` : ''}</div>
       ${last?.note && !waitsOk ? `<div class="sc-note">${esc(last.note)}</div>` : ''}</div>
       <div class="ho-a">${last?.session ? `<button class="icon-btn small" data-ho-chat="${esc(last.session)}" data-cwd="${esc(last.cwd || s.cwd || '')}">Open chat</button>` : ''}
@@ -74,10 +78,21 @@ function drawSchedules() {
         <button class="icon-btn small" data-sc-edit="${esc(s.id)}">Edit</button>
         <button class="icon-btn small only" data-sc="remove" data-id="${esc(s.id)}" title="Remove this schedule" aria-label="Remove">✕</button></div></div>`;
   }).join('');
-  el.innerHTML = warn + (schedEdit === 'new' ? `<div class="sc-r">${schedForm(null)}</div>` : '')
+  el.innerHTML = warn + pausedBar + (schedEdit === 'new' ? `<div class="sc-r">${schedForm(null)}</div>` : '')
     + (list.length ? rows : schedEdit === 'new' ? '' : `<div class="empty">No scheduled chats yet. A schedule sends a message to a new chat in the sandbox at the times you pick: a morning check of CI on your PRs, a weekly look for dependency updates, a sweep of flaky tests. Each run shows up in Work and History like any chat, and anything that leaves the sandbox waits for your OK.</div>`);
 }
 
+$('#sc-all').onclick = async () => {
+  const b = $('#sc-all');
+  b.disabled = true;
+  try {
+    const r = await post('/api/schedules', { action: schedData.paused ? 'resume-all' : 'pause-all' });
+    Object.assign(schedData, { schedules: r.schedules, paused: r.paused });
+    if (r.stopped) $('#status').textContent = `Paused. Stopped ${r.stopped} chat${r.stopped === 1 ? '' : 's'} they had working.`;
+    drawSchedules();
+  } catch (err) { $('#status').textContent = err.message; }
+  b.disabled = false;
+};
 $('#sc-new').onclick = () => { schedEdit = 'new'; drawSchedules(); $('#schedules [name=name]')?.focus(); };
 document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-sc-cancel]')) { schedEdit = null; drawSchedules(); return; }
@@ -89,7 +104,7 @@ document.addEventListener('click', async (e) => {
   try {
     const r = await post('/api/schedules', { action: b.dataset.sc, id: b.dataset.id });
     if (b.dataset.sc === 'run') { $('#status').textContent = 'Started: its chat shows up in Work in a moment'; setTimeout(loadSchedules, 1500); }
-    else { schedData.schedules = r.schedules; drawSchedules(); }
+    else { Object.assign(schedData, { schedules: r.schedules, paused: r.paused }); drawSchedules(); }
   } catch (err) { $('#status').textContent = err.message; b.disabled = false; }
 });
 document.addEventListener('submit', async (e) => {
