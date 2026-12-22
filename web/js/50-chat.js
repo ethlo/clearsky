@@ -200,7 +200,7 @@ async function drawInfo(force) {
   const id = chat.turns ? chat.session : null;
   if (force || id !== infoFor || Date.now() - infoAt > 15_000) {
     infoFor = id; infoAt = Date.now();
-    try { infoData = await getJson(`/api/copilot/chat${id ? `?id=${encodeURIComponent(id)}` : ''}`); } catch { infoData = null; }
+    try { infoData = await getJson(`/api/chat/details${id ? `?id=${encodeURIComponent(id)}` : ''}`); } catch { infoData = null; }
     drawTrim();
   }
   const d = infoData || {}, i = chat.info || {};
@@ -380,7 +380,7 @@ async function drawJobs() {
   const el = $('#cp-jobs'), id = chat.turns ? chat.session : null;
   if (id !== jobsFor) { jobsFor = id; jobsData = null; }
   if (!id) { el.hidden = true; return; }
-  try { const d = await getJson(`/api/copilot/jobs?chat=${encodeURIComponent(id)}`); if (jobsFor === id) { jobsData = d; jobsAt = Date.now(); } } catch {}
+  try { const d = await getJson(`/api/chat/jobs?chat=${encodeURIComponent(id)}`); if (jobsFor === id) { jobsData = d; jobsAt = Date.now(); } } catch {}
   const d = jobsData;
   if (!d) { el.hidden = true; return; }
   const w = d.watchdog || {}, list = d.jobs || [];
@@ -407,15 +407,15 @@ async function drawJobs() {
 async function showJobLog(jid) {
   const pre = $('#cp-jobs').querySelector(`[data-log-for="${CSS.escape(jid)}"]`);
   if (!pre) return;
-  try { pre.textContent = (await getJson(`/api/copilot/job-log?chat=${encodeURIComponent(chat.session)}&id=${encodeURIComponent(jid)}`)).log || '(no output yet)'; } catch (e) { pre.textContent = e.message; }
+  try { pre.textContent = (await getJson(`/api/chat/job-log?chat=${encodeURIComponent(chat.session)}&id=${encodeURIComponent(jid)}`)).log || '(no output yet)'; } catch (e) { pre.textContent = e.message; }
   pre.hidden = false;
   pre.scrollTop = pre.scrollHeight;
 }
 $('#cp-jobs').addEventListener('click', async (e) => {
   const log = e.target.closest('[data-job-log]'), stop = e.target.closest('[data-job-stop]'), wd = e.target.closest('[data-wd]');
   if (log) { const pre = $('#cp-jobs').querySelector(`[data-log-for="${CSS.escape(log.dataset.jobLog)}"]`); if (pre && !pre.hidden) pre.hidden = true; else showJobLog(log.dataset.jobLog); }
-  if (stop) { stop.disabled = true; await post('/api/copilot/jobs/stop', { chat: chat.session, id: stop.dataset.jobStop }).catch(() => {}); drawJobs(); }
-  if (wd) { await post('/api/copilot/watchdog', { chat: chat.session, paused: wd.dataset.wd === 'pause' }).catch(() => {}); drawJobs(); }
+  if (stop) { stop.disabled = true; await post('/api/chat/jobs/stop', { chat: chat.session, id: stop.dataset.jobStop }).catch(() => {}); drawJobs(); }
+  if (wd) { await post('/api/chat/watchdog', { chat: chat.session, paused: wd.dataset.wd === 'pause' }).catch(() => {}); drawJobs(); }
 });
 
 // What this chat changed on GitHub and Jira (all chats: Copilot's changes in the menu).
@@ -439,7 +439,7 @@ async function attachFiles(list) {
     f.ready = new Promise((r) => { uploaded = r; });
     chat.files.push(f); drawRefs();
     try {
-      const r = await fetchWithToken(`/api/copilot/attach?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' } });
+      const r = await fetchWithToken(`/api/chat/attach?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' } });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || r.statusText);
       f.path = d.path;
@@ -478,7 +478,7 @@ async function drawOutputs() {
   // Another chat's outputs never stay up while this one's load.
   if (el.dataset.chat !== (id || '')) { el.dataset.chat = id || ''; el.hidden = true; el.innerHTML = ''; }
   let d = null;
-  if (id) try { d = await getJson(`/api/copilot/outputs?chat=${encodeURIComponent(id)}`); } catch {}
+  if (id) try { d = await getJson(`/api/chat/outputs?chat=${encodeURIComponent(id)}`); } catch {}
   if (id !== (chat.turns ? chat.session : null)) return;
   const files = d?.files || [], links = d?.links || [];
   el.hidden = !files.length && !links.length;
@@ -616,7 +616,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#fvi
 async function drawMap() {
   const el = $('#cp-map'), id = chat.turns ? chat.session : null;
   let d = null;
-  if (id) try { d = await getJson(`/api/copilot/map?chat=${encodeURIComponent(id)}`); } catch {}
+  if (id) try { d = await getJson(`/api/chat/map?chat=${encodeURIComponent(id)}`); } catch {}
   if (id !== (chat.turns ? chat.session : null)) return;
   const ch = d?.chats?.find((x) => x.id === id);
   el.hidden = !ch?.nodes.length;
@@ -706,7 +706,7 @@ function docPath(dir, rel) {
   return parts.join('/') || '/';
 }
 const MD_FILE = /\.(md|markdown)$/i;
-const fileSrc = (pth) => `/api/copilot/file?chat=${encodeURIComponent(chat.session)}&path=${encodeURIComponent(pth)}`;
+const fileSrc = (pth) => `/api/chat/file?chat=${encodeURIComponent(chat.session)}&path=${encodeURIComponent(pth)}`;
 // A heading's anchor, the way GitHub makes them: "## Fix it, now" is #fix-it-now.
 const slug = (t) => t.toLowerCase().replace(/<[^>]+>/g, '').replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-');
 // [label](target) that isn't a web address: a heading in this document, another Markdown file
@@ -838,7 +838,7 @@ function choicesCard(body) {
 // Copilot's long-term memory (lib/memory.mjs). A ```remember block is a note it suggests:
 // "repo: owner/name" (optional), then one note per line. Saved only when you press Save.
 let memoryText = '';
-const loadMemory = () => getJson('/api/copilot/memory').then((m) => { memoryText = m.text || ''; }).catch(() => {});
+const loadMemory = () => getJson('/api/chat/memory').then((m) => { memoryText = m.text || ''; }).catch(() => {});
 loadMemory();
 const MEM_SKIP_KEY = 'clearsky.copilot.memorySkipped';
 const memSkipped = () => { try { return JSON.parse(localStorage.getItem(MEM_SKIP_KEY) || '[]'); } catch { return []; } };
@@ -884,7 +884,7 @@ async function rememberClick(b) {
   if (!lines.length) return done('Skipped');
   card.querySelectorAll('button').forEach((x) => { x.disabled = true; });
   try {
-    const r = await post('/api/copilot/memory', { lines, repo: note.repo });
+    const r = await post('/api/chat/memory', { lines, repo: note.repo });
     memoryText = r.text ?? memoryText;
     if (edited) { mark(`saved:${memKey(note)}`); edited.outerHTML = `<ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`; }
     card.querySelector('.remember-err')?.remove();
@@ -1021,7 +1021,7 @@ function detach() {
 function sendWhenFree(queued) {
   for (const q of queued) {
     const { attachments, files } = fileParts(q.files || []);
-    fetchWithToken('/api/copilot', { method: 'POST', body: JSON.stringify({ ...messageBody(q.text, { attachments, files }), resume: true }) })
+    fetchWithToken('/api/chat', { method: 'POST', body: JSON.stringify({ ...messageBody(q.text, { attachments, files }), resume: true }) })
       .then(async (res) => { if (res.body) for (const r = res.body.getReader(); !(await r.read()).done;); })
       .catch(() => {});
   }
@@ -1113,8 +1113,8 @@ function drawAgent() {
   $('#cp-effort').hidden = !!a.name && !(a.efforts || []).length;
 }
 
-async function loadCopilotInfo() {
-  try { chat.info = await getJson('/api/copilot'); } catch (e) { chat.info = { available: false, error: e.message }; }
+async function loadAgentInfo() {
+  try { chat.info = await getJson('/api/chat'); } catch (e) { chat.info = { available: false, error: e.message }; }
   const i = chat.info;
   drawAgent();
   $('#cp-perm').innerHTML = Object.entries(i.permissions || {}).map(([k, l]) => `<option value="${k}" title="${esc(i.permissionHints?.[k] || '')}">${esc(l)}</option>`).join('');
@@ -1328,7 +1328,7 @@ async function openSession(id, cwd) {
     const q = new URLSearchParams();
     if (cwd) q.set('cwd', cwd);
     if (fits) q.set('have', had.stamp);
-    const h = await getJson(`/api/copilot/sessions/${encodeURIComponent(id)}${q.size ? `?${q}` : ''}`);
+    const h = await getJson(`/api/chat/sessions/${encodeURIComponent(id)}${q.size ? `?${q}` : ''}`);
     if (chat.view !== view) return; // you picked another chat meanwhile
     setStale(null);
     // Unchanged: keep what's on screen (and its scroll), with what's live about it now.
@@ -1366,7 +1366,7 @@ async function warmHistories(list = []) {
   try {
     for (const x of list.filter((x) => x.id !== chat.session && !histCache.has(x.id)).slice(0, 6)) {
       await new Promise((r) => (window.requestIdleCallback || setTimeout)(r, { timeout: 2000 }));
-      try { const h = await getJson(`/api/copilot/sessions/${encodeURIComponent(x.id)}${x.cwd ? `?cwd=${encodeURIComponent(x.cwd)}` : ''}`); if (!histCache.has(h.id)) keepHistory(h); } catch {}
+      try { const h = await getJson(`/api/chat/sessions/${encodeURIComponent(x.id)}${x.cwd ? `?cwd=${encodeURIComponent(x.cwd)}` : ''}`); if (!histCache.has(h.id)) keepHistory(h); } catch {}
     }
   } finally { warming = false; }
 }
@@ -1374,7 +1374,7 @@ async function warmHistories(list = []) {
 let sessions = null;
 async function loadSessions(force) {
   $('#hist-list').innerHTML = `<div class="chat-empty"><span class="typing">Asking ${agentNow()}</span></div>`;
-  try { sessions = await getJson(`/api/copilot/sessions${force ? '?refresh' : ''}`); drawSessions(); }
+  try { sessions = await getJson(`/api/chat/sessions${force ? '?refresh' : ''}`); drawSessions(); }
   catch (e) { $('#hist-list').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 function drawSessions() {
@@ -1483,7 +1483,7 @@ function openRefPick() {
     timer = setTimeout(async () => {
       asked = q;
       let found = [];
-      try { found = (await getJson(`/api/copilot/files?q=${encodeURIComponent(q)}&chat=${encodeURIComponent(chat.session || '')}&cwd=${encodeURIComponent(chat.cwd || '')}`)).files || []; } catch {}
+      try { found = (await getJson(`/api/chat/files?q=${encodeURIComponent(q)}&chat=${encodeURIComponent(chat.session || '')}&cwd=${encodeURIComponent(chat.cwd || '')}`)).files || []; } catch {}
       if (asked !== input.value.trim() || !box.isConnected) return;
       files = found; draw();
     }, 150);
@@ -1555,7 +1555,7 @@ async function send(text, extra = {}) {
     // Answered in another chat (a GitHub change asks in every sandboxed chat that's working).
     else if (e.type === 'permission-done') { const g = segs.find((x) => x.type === 'permission' && x.id === e.id); if (g && !g.answered) g.answered = e.expired ? e.note || 'Not answered before the turn ended' : 'Answered'; }
     else if (e.type === 'agent') { if (here()) { chat.agent = e.name; drawAgent(); } }
-    else if (e.type === 'session') { if (asKind) post('/api/copilot/kind', { chat: e.id, kind: asKind }).then(loadLinks).catch(() => {}); if (here()) { chat.session = e.id; rememberChat(); } rememberMode(e.id, mine.mode); mine.id = e.id; remember(e.id, chat.cwd, mine.title); if (extra.taskKey) markTask(extra.taskKey, { where: 'new', id: e.id }); drawTabs(); }
+    else if (e.type === 'session') { if (asKind) post('/api/chat/kind', { chat: e.id, kind: asKind }).then(loadLinks).catch(() => {}); if (here()) { chat.session = e.id; rememberChat(); } rememberMode(e.id, mine.mode); mine.id = e.id; remember(e.id, chat.cwd, mine.title); if (extra.taskKey) markTask(extra.taskKey, { where: 'new', id: e.id }); drawTabs(); }
     else if (e.type === 'commands' && chat.info) chat.info.commands = e.commands;
     // A new chat about a PR or ticket is named after it, not after the skill or first words.
     else if (e.type === 'title') { mine.title = e.title; if (here()) { chat.title = e.title; drawCtx(); } }
@@ -1578,7 +1578,7 @@ async function send(text, extra = {}) {
   sendLabel();
   drawCtx();
   try {
-    const res = await fetchWithToken('/api/copilot', { method: 'POST', signal: ctrl.signal,
+    const res = await fetchWithToken('/api/chat', { method: 'POST', signal: ctrl.signal,
       body: JSON.stringify(messageBody(text, { newTask: extra.newTask, attachments, files, refs })) });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
     const reader = res.body.getReader(), dec = new TextDecoder();
@@ -1619,7 +1619,7 @@ async function send(text, extra = {}) {
 // Stop a turn on purpose (the Stop button), here or one that went on in the background.
 async function haltTurn(id) {
   const turn = chat.stop; // only this turn: a message sent meanwhile is a new one, and goes on
-  try { await post('/api/copilot/stop', { chat: id }); } catch {}
+  try { await post('/api/chat/stop', { chat: id }); } catch {}
   setTimeout(() => { if (chat.session === id && chat.stop === turn && turn) turn(); }, 3000);
 }
 
@@ -1638,7 +1638,7 @@ async function attachLive(id) {
   drawCtx();
   let done = false;
   try {
-    const res = await fetch(`/api/copilot/sessions/${encodeURIComponent(id)}/live`, { signal: ctrl.signal });
+    const res = await fetch(`/api/chat/sessions/${encodeURIComponent(id)}/live`, { signal: ctrl.signal });
     const reader = res.body.getReader(), dec = new TextDecoder();
     let buf = '';
     for (;;) {
@@ -1699,7 +1699,7 @@ $('#chat-log').addEventListener('click', async (e) => {
   if (seg) seg.answered = b.dataset.name;
   b.closest('.perm-b').innerHTML = `<span class="perm-done">${esc(b.dataset.name)}</span>`;
   drawCtx();
-  try { await post('/api/copilot/permission', { chat: chat.session, id: b.dataset.perm, option: b.dataset.option, values: seg?.fields ? permValues(seg) : undefined }); }
+  try { await post('/api/chat/permission', { chat: chat.session, id: b.dataset.perm, option: b.dataset.option, values: seg?.fields ? permValues(seg) : undefined }); }
   catch (err) { if (seg) seg.answered = `Couldn't send: ${err.message}`; }
 });
 
@@ -1715,7 +1715,7 @@ function showChat(ready) {
     try { saved = JSON.parse(localStorage.getItem(CUR_KEY) || 'null'); } catch {}
     if (saved?.id) openSession(saved.id, saved.cwd); else newChat();
   }
-  if (!chat.info) loadCopilotInfo();
+  if (!chat.info) loadAgentInfo();
   drawCtx();
   if (histNext) { histNext = false; showHistory(true); } else setTimeout(() => $('#chat-text').focus(), 0);
 }
@@ -1807,7 +1807,7 @@ function sendNow(q) {
   setTimeout(async () => {
     if (chat.session !== id || !chat.stop || chat.queued[0] !== q) return;
     q.el.querySelector('.queued').textContent = `Sending now: ${agentNow()} didn\'t stop, restarting it on this conversation`;
-    await post('/api/copilot/close', { chat: id }).catch(() => {});
+    await post('/api/chat/close', { chat: id }).catch(() => {});
     chat.stop?.();
   }, 8000);
 }
@@ -1922,7 +1922,7 @@ $('#chat-title').addEventListener('click', () => {
     if (save && v && v !== chat.title) {
       chat.title = v;
       rememberChat();
-      await post('/api/copilot/rename', { id: chat.session, title: v }).catch(() => {});
+      await post('/api/chat/rename', { id: chat.session, title: v }).catch(() => {});
       loadLinks();
     }
     drawCtx();
@@ -1965,7 +1965,7 @@ $('#cp-restart').onclick = async () => {
   if (chat.stop && !confirm(`${agentNow()} is working in this chat. Stop it and restart?`)) return;
   const id = chat.session;
   if (chat.stop) chat.stop();
-  await post('/api/copilot/close', { chat: id }).catch(() => {});
+  await post('/api/chat/close', { chat: id }).catch(() => {});
   addMsg('cp', `<div class="tool"><span>${icon('refresh', 13)}</span>${agentNow()} restarted. Your next message continues this conversation.</div>`);
   drawInfo(true);
 };
@@ -1974,7 +1974,7 @@ $('#cp-close').onclick = async () => {
   if (chat.stop && !confirm(`${agentNow()} is working in this chat. Stop it and close the chat?`)) return;
   const id = chat.session;
   if (chat.stop) chat.stop();
-  await post('/api/copilot/close', { chat: id }).catch(() => {});
+  await post('/api/chat/close', { chat: id }).catch(() => {});
   recentChats = recentChats.filter((r) => r.id !== id); saveRecent();
   cpLinks.live = (cpLinks.live || []).filter((x) => x.id !== id);
   newChat();
@@ -2082,7 +2082,7 @@ document.addEventListener('submit', async (e) => {
   const input = f.elements.f, path = input.value.trim();
   if (!path) return input.focus();
   try {
-    await post('/api/copilot/folders', { chat: chat.session, add: path });
+    await post('/api/chat/folders', { chat: chat.session, add: path });
     input.value = '';
     $('#chat-sub').textContent = `Added ${path}: it applies from your next message.`;
   } catch (err) { input.setCustomValidity(err.message); input.reportValidity(); setTimeout(() => input.setCustomValidity(''), 4000); return; }
@@ -2091,7 +2091,7 @@ document.addEventListener('submit', async (e) => {
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-folder-off]');
   if (!b) return;
-  try { await post('/api/copilot/folders', { chat: chat.session, remove: b.dataset.folderOff }); } catch {}
+  try { await post('/api/chat/folders', { chat: chat.session, remove: b.dataset.folderOff }); } catch {}
   drawInfo(true);
 });
 
@@ -2117,7 +2117,7 @@ async function openRewind() {
   $('#chat-log .rewind:not(.done)')?.closest('.msg')?.remove();
   const el = addMsg('cp', '<div class="rewind"><div class="rewind-t">Rewind</div><p class="rewind-n">Looking for checkpoints…</p></div>');
   let d;
-  try { d = await getJson(`/api/copilot/checkpoints?chat=${encodeURIComponent(chat.session)}`); } catch (e) { el.querySelector('.rewind-n').textContent = e.message; return; }
+  try { d = await getJson(`/api/chat/checkpoints?chat=${encodeURIComponent(chat.session)}`); } catch (e) { el.querySelector('.rewind-n').textContent = e.message; return; }
   el.querySelector('.rewind').outerHTML = rewindCard(d);
   logToBottom();
 }
@@ -2139,7 +2139,7 @@ $('#chat-log').addEventListener('click', async (e) => {
   const card = b.closest('.rewind');
   card.querySelectorAll('button').forEach((x) => { x.disabled = true; });
   try {
-    const r = await post('/api/copilot/rewind', { chat: chat.session, id: b.dataset.rewind });
+    const r = await post('/api/chat/rewind', { chat: chat.session, id: b.dataset.rewind });
     const n = r.changed.length;
     card.classList.add('done');
     card.innerHTML = `<div class="rewind-t">${icon('history', 14)}Rewound<small>${esc(tilde(r.root))}</small></div>

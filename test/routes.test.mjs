@@ -19,10 +19,10 @@ const PAGES = { '/': 'text/html', '/index.html': 'text/html', '/settings': 'text
 // Reads: path → fields the answer has.
 const READS = {
   '/api/actions': ['actions'], '/api/agent-log': ['writes'], '/api/attention': ['lastPoll', 'dataVersion', 'items'], '/api/branches': ['branches'],
-  '/api/builds': ['repos', 'checkedAt'], '/api/copilot': ['available', 'cwd', 'skills', 'agent', 'agents', 'commands'],
-  '/api/copilot/chat': ['running', 'busy', 'sandboxed'], '/api/copilot/checkpoints': ['checkpoints', 'busy'], '/api/copilot/files': ['files'], '/api/copilot/jobs': ['jobs', 'watchdog'],
-  '/api/copilot/links': ['links', 'live', 'actions', 'tasks', 'kinds'], '/api/tasks': ['tasks', 'talks', 'stages', 'moves', 'columns'], '/api/copilot/map': ['chats'], '/api/copilot/memory': ['path', 'text', 'max'],
-  '/api/copilot/sessions': ['cwd', 'sessions'], '/api/copilot/usage': ['total', 'today', 'week', 'month'], '/api/dismissed': ['dismissed', 'muted'],
+  '/api/builds': ['repos', 'checkedAt'], '/api/chat': ['available', 'cwd', 'skills', 'agent', 'agents', 'commands'],
+  '/api/chat/details': ['running', 'busy', 'sandboxed'], '/api/chat/checkpoints': ['checkpoints', 'busy'], '/api/chat/files': ['files'], '/api/chat/jobs': ['jobs', 'watchdog'],
+  '/api/chat/links': ['links', 'live', 'actions', 'tasks', 'kinds'], '/api/tasks': ['tasks', 'talks', 'stages', 'moves', 'columns'], '/api/chat/map': ['chats'], '/api/chat/memory': ['path', 'text', 'max'],
+  '/api/chat/sessions': ['cwd', 'sessions'], '/api/chat/usage': ['total', 'today', 'week', 'month'], '/api/dismissed': ['dismissed', 'muted'],
   '/api/doctor': ['checks', 'ready', 'platform', 'tracker'], '/api/handoffs': ['handoffs', 'sandbox'], '/api/jira/projects': ['projects', 'starred'],
   '/api/jira/starred': ['starred'], '/api/links': ['groups'], '/api/modules': ['modules'], '/api/notifications/log': ['log', 'pollMinutes'],
   '/api/plan': ['plan', 'nextStandup', 'summary'], '/api/plugins': ['all', 'added', 'available'], '/api/restart': ['pending', 'busy', 'updateReady', 'reasons'], '/api/health': ['ok', 'problems', 'pid', 'busy'], '/api/schedules': ['schedules', 'running', 'sandbox'],
@@ -31,16 +31,16 @@ const READS = {
   '/api/vms': ['limit', 'running', 'waiting', 'vms'], '/api/logins': ['problems'], '/api/vpn': ['known', 'up'], '/api/work': ['generatedAt', 'plan', 'summary', 'github', 'jira'],
   // Routes with a name in the path.
   '/api/source/github': ['login', 'reviewRequested', 'myPrs'], '/api/issue/OPS-1': ['key', 'summary', 'status'], '/api/issue/OPS-1/prs': ['key', 'prs'],
-  '/api/copilot/sessions/abcdefgh': ['id', 'cwd'], '/api/tasks/transitions?key=OPS-1': ['transitions'],
+  '/api/chat/sessions/abcdefgh': ['id', 'cwd'], '/api/tasks/transitions?key=OPS-1': ['transitions'],
 };
 
 // Reads that need to be told what to read: without it they say so, and don't fall over.
-const NEEDS = { '/api/copilot/change': 400, '/api/copilot/file': 404, '/api/copilot/job-log': 404, '/api/copilot/outputs': 400, '/api/jira/version': 400, '/api/jira/versions': 400,
+const NEEDS = { '/api/chat/change': 400, '/api/chat/file': 404, '/api/chat/job-log': 404, '/api/chat/outputs': 400, '/api/jira/version': 400, '/api/jira/versions': 400,
   '/api/pr': 400, '/api/pr/reviewers': 400, '/api/source/nope': 404, '/api/tasks/abcdefgh': 404, '/api/tasks/transitions': 400, '/api/nope': 404, '/nope': 404 };
 
 // Changes: POST only, and only with the page's token.
-const WRITES = ['/api/calendar/hidden', '/api/copilot', '/api/copilot/attach', '/api/copilot/close', '/api/copilot/folders', '/api/copilot/jobs/stop',
-  '/api/copilot/memory', '/api/copilot/models', '/api/copilot/permission', '/api/copilot/rename', '/api/copilot/rewind', '/api/copilot/kind', '/api/copilot/stop', '/api/copilot/watchdog', '/api/demo/start', '/api/demo/stop',
+const WRITES = ['/api/calendar/hidden', '/api/chat', '/api/chat/attach', '/api/chat/close', '/api/chat/folders', '/api/chat/jobs/stop',
+  '/api/chat/memory', '/api/chat/models', '/api/chat/permission', '/api/chat/rename', '/api/chat/rewind', '/api/chat/kind', '/api/chat/stop', '/api/chat/watchdog', '/api/demo/start', '/api/demo/stop',
   '/api/dismiss', '/api/handoffs', '/api/jira/star', '/api/links', '/api/links/import', '/api/login/github', '/api/login/jira', '/api/mute', '/api/open',
   '/api/plugins/add', '/api/plugins/check', '/api/plugins/preview', '/api/plugins/remove', '/api/plugins/update', '/api/pr/merge', '/api/push/test', '/api/pr/request-review',
   '/api/read', '/api/restart', '/api/schedules', '/api/settings', '/api/team/join', '/api/team/scaffold', '/api/vm/close', '/api/vm/open', '/api/vm/stop', '/api/vms/image-cache/purge',
@@ -107,7 +107,7 @@ test('nothing is changed without the page\'s token, or from another site', async
   const elsewhere = await post('/api/settings', { 'x-clearsky-token': csrf, origin: 'https://example.org' });
   assert.equal(elsewhere.status, 403, 'the right token from another site');
   // A change is not a read: the same paths don't change anything on GET.
-  for (const path of ['/api/pr/merge', '/api/copilot/stop', '/api/plugins/add', '/api/team/join']) assert.equal((await fetch(base + path)).status, 404, `GET ${path}`);
+  for (const path of ['/api/pr/merge', '/api/chat/stop', '/api/plugins/add', '/api/team/join']) assert.equal((await fetch(base + path)).status, 404, `GET ${path}`);
   assert.equal((await post('/api/nope', { 'x-clearsky-token': csrf })).status, 404);
 });
 
@@ -145,7 +145,7 @@ test('the board\'s columns are the demo statuses, and keep the order you drag th
 });
 
 test('a chat can be made a task or a talk', async () => {
-  const kind = (body) => fetch(`${base}/api/copilot/kind`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-clearsky-token': csrf }, body: JSON.stringify(body) });
+  const kind = (body) => fetch(`${base}/api/chat/kind`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-clearsky-token': csrf }, body: JSON.stringify(body) });
   assert.equal((await (await kind({ chat: 'abcdefgh-1234', kind: 'task' })).json()).kind, 'task');
   assert.equal((await (await kind({ chat: 'abcdefgh-1234', kind: 'talk' })).json()).kind, 'talk');
   assert.equal((await kind({ chat: 'abcdefgh-1234', kind: 'other' })).status, 400);

@@ -127,7 +127,7 @@ Done and snoozed items are saved in `~/.config/clearsky/state.json`, so the plan
 
 "Has feedback" on your PR means someone commented after your latest commit; once you push, the PR shows as waiting for review.
 
-The server also answers JSON on 127.0.0.1: `/api/source/<github|jira|jiraMentions|calendar|a plugin's name>`, `/api/plan`, `/api/work` (everything), `/api/standup`, `/api/issue/<KEY>`, `/api/pr?repo=<org/repo>&number=<n>` `/api/dismissed`, `/api/copilot/sessions` and `/api/copilot/sessions/<id>`. Add `?refresh=1` to skip the cache.
+The server also answers JSON on 127.0.0.1: `/api/source/<github|jira|jiraMentions|calendar|a plugin's name>`, `/api/plan`, `/api/work` (everything), `/api/standup`, `/api/issue/<KEY>`, `/api/pr?repo=<org/repo>&number=<n>` `/api/dismissed`, `/api/chat/sessions` and `/api/chat/sessions/<id>`. Add `?refresh=1` to skip the cache.
 
 ## Plugins
 

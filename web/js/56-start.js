@@ -5,7 +5,7 @@
 
 // What you get back: { skill, extra } when you start, null when you cancel.
 async function askStart({ label = '', title = '', skill = '', handoff = '', placeholder = '' } = {}) {
-  if (!chat.info) await loadCopilotInfo();
+  if (!chat.info) await loadAgentInfo();
   $('#start-dlg')?.remove(); // a fresh box each time, with its own listeners
   const dlg = document.createElement('dialog');
   dlg.id = 'start-dlg';

@@ -548,14 +548,14 @@ function drawModels(i, saved = $('#AGENT_MODEL').value, { boxes = true } = {}) {
 async function askModels(name) {
   modelsAsked.add(name);
   modelsFailed.delete(name);
-  try { await post('/api/copilot/models', { agent: name }); } catch (e) { modelsFailed.set(name, e.message); }
-  const i = await fetch('/api/copilot').then((r) => r.json()).catch(() => null);
+  try { await post('/api/chat/models', { agent: name }); } catch (e) { modelsFailed.set(name, e.message); }
+  const i = await fetch('/api/chat').then((r) => r.json()).catch(() => null);
   if (i) drawModels(i);
 }
 $('#models-ask').onclick = async () => {
   const b = $('#models-ask');
   b.disabled = true;
-  const i = await fetch('/api/copilot').then((r) => r.json()).catch(() => ({}));
+  const i = await fetch('/api/chat').then((r) => r.json()).catch(() => ({}));
   modelsAsked.clear();
   try { await Promise.all((i.agents || []).filter((a) => a.available).map((a) => askModels(a.name))); } finally { b.disabled = false; }
 };
@@ -733,7 +733,7 @@ function render(s) {
   $('#AGENT_DOMAINS').placeholder = cp.defaultDomains || '';
   if (!loadMemory.done) { loadMemory.done = true; loadMemory(); }
   // The choices come from Copilot itself (models you've used, its access modes).
-  fetch('/api/copilot').then((r) => r.json()).then((i) => {
+  fetch('/api/chat').then((r) => r.json()).then((i) => {
     drawModels(i, cp.model || '');
     if (i.agent) $('#agent-now').innerHTML = `Chats run in <b>${esc(i.agent.product)}</b>${i.agent.available ? '' : `, which isn't installed: <code>${esc(i.agent.install?.command || '')}</code>`}${i.rules ? ', unless a list below says otherwise' : ''}.`;
     // Claude Code has no effort setting here.
@@ -1116,7 +1116,7 @@ const memSize = () => {
 };
 async function loadMemory() {
   try {
-    const m = await (await fetch('/api/copilot/memory')).json();
+    const m = await (await fetch('/api/chat/memory')).json();
     memMax = m.max || memMax;
     $('#memory-text').value = m.text || '';
     if (m.path) $('#memory-path').textContent = m.path;
@@ -1130,7 +1130,7 @@ document.addEventListener('click', async (e) => {
   const msg = $('#memory-msg');
   btn.disabled = true; msg.textContent = 'Saving…'; msg.className = 'msg';
   try {
-    const r = await post('/api/copilot/memory', { text: $('#memory-text').value });
+    const r = await post('/api/chat/memory', { text: $('#memory-text').value });
     $('#memory-text').value = r.text; memSize();
     msg.textContent = 'Saved. New chats read it.'; msg.className = 'msg on';
   } catch (err) { msg.textContent = err.message; msg.className = 'msg bad'; }

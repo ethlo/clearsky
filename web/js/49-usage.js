@@ -1,5 +1,5 @@
 // Usage: the AI credits all Copilot chats used (today, this week, this month, all time), by day,
-// by week and by chat, and what that costs (GET /api/copilot/usage, lib/credit-usage.mjs).
+// by week and by chat, and what that costs (GET /api/chat/usage, lib/credit-usage.mjs).
 // The price per credit and your currency are in Settings → Agent → Credits and cost.
 
 let usageData = null, usageLoading = false, usageAt = 0;
@@ -9,7 +9,7 @@ async function loadUsage(force) {
   if (!force && usageData && Date.now() - usageAt < 60_000) return renderUsage();
   usageLoading = true;
   if (!usageData) renderUsage();
-  try { usageData = await getJson('/api/copilot/usage'); }
+  try { usageData = await getJson('/api/chat/usage'); }
   catch (e) { usageData = { error: e.message }; }
   finally { usageLoading = false; usageAt = Date.now(); }
   renderUsage();

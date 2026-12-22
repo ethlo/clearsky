@@ -112,7 +112,7 @@ $('#chat-kind').onclick = async () => {
   const id = chat.session, now = cpLinks.kinds?.[id];
   if (!id || !now) return;
   try {
-    const r = await post('/api/copilot/kind', { chat: id, kind: now === 'task' ? 'talk' : 'task' });
+    const r = await post('/api/chat/kind', { chat: id, kind: now === 'task' ? 'talk' : 'task' });
     cpLinks.kinds = { ...(cpLinks.kinds || {}), [id]: r.kind };
     drawStage();
     loadLinks();
