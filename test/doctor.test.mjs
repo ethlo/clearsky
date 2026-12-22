@@ -57,8 +57,17 @@ test('in Clearsky\'s Docker image, the doctor says plainly what the sandbox woul
   const list = await checks({ platform: 'linux', env: { CLEARSKY_IN_CONTAINER: '1' }, nodeVersion: '22.13.0', has: () => true, srt: async () => true, run: fakeRun({}) });
   const box = list.find((c) => c.id === 'srt');
   assert.equal(box.ok, false);
-  assert.match(box.detail, /only fence.*gate.*without asking/);
+  assert.match(box.detail, /only fence.*gate.*Ask mode/);
   assert.equal(box.fix, undefined);
   assert.ok(!list.some((c) => c.id === 'sandbox-tools'));
   assert.equal(ready(list), ready(list.filter((c) => c.id !== 'srt')), 'a warning, not a blocker');
+});
+
+test('in Clearsky\'s Docker image a Sandboxed chat is an Ask chat: nothing fences it there', async () => {
+  const { containerPermission } = await import('../lib/app/chat-env.mjs');
+  const docker = { CLEARSKY_IN_CONTAINER: '1' };
+  assert.equal(containerPermission('sandboxed', docker), 'ask');
+  assert.equal(containerPermission('full', docker), 'full', 'a mode you pick on purpose stays');
+  assert.equal(containerPermission('read', docker), 'read');
+  assert.equal(containerPermission('sandboxed', {}), 'sandboxed', 'natively, as before');
 });
