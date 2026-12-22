@@ -86,3 +86,27 @@ test('a fence inside a quote is code inside the quote', () => {
 test('the Markdown viewer highlights by language', () => {
   assert.match(mdDocument('```js\nconst a = 1;\n```', '/d'), /<hl>const a = 1;<\/hl>/);
 });
+
+test('steps whose commands are fenced under each list item: each command is its own block', () => {
+  const h = md([
+    '1. Check that the jobs exist:',
+    '   ```',
+    '   tool jobs list | grep -E \'nightly_(a|b)\'',
+    '   ```',
+    '   The `paused` column should say `False`.',
+    '',
+    '2. Start both:',
+    '   ```',
+    '   tool jobs start nightly_a',
+    '   tool jobs start nightly_b',
+    '   ```',
+    '',
+    '3. Follow them:',
+    '   ```bash',
+    '   tool jobs runs nightly_a | head -5',
+    '   ```',
+  ].join('\n'));
+  assert.deepEqual(codes(h), ["tool jobs list | grep -E &#39;nightly_(a|b)&#39;", 'tool jobs start nightly_a\ntool jobs start nightly_b', 'tool jobs runs nightly_a | head -5']);
+  assert.doesNotMatch(h, /```/);
+  assert.match(h, /<code>paused<\/code>/);
+});
