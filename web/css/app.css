@@ -1252,6 +1252,9 @@ a.u-row:hover { background: var(--accent-soft); }
 .sc-form label.sc-check { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .sc-form label.sc-check small { flex-basis: 100%; }
 .sc-note code { font-size: 11.5px; }
+.sc-hook { display: block; -webkit-line-clamp: none; overflow-wrap: anywhere; }
+.sc-hook button.link { background: none; border: 0; padding: 0 0 0 6px; color: var(--accent); font: inherit; cursor: pointer; }
+.sc-hook button.link:hover { text-decoration: underline; }
 .sc-fb { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
 .sc-err { color: var(--red); font-size: 12.5px; }
 @media (max-width: 640px) { .sc-r { flex-direction: column; align-items: stretch; } .sc-form { grid-template-columns: minmax(0, 1fr); } }
