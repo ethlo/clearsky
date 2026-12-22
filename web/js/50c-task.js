@@ -47,7 +47,13 @@ function timelineRow(e) {
   if (e.kind === 'check') return `<li class="${e.passed ? 'ok' : 'bad'}">${when}<b>Checks ${e.passed ? 'passed' : `failed (exit ${esc(e.code)})`}</b><code>${esc(e.what)}</code></li>`;
   const v = e.verdict === 'ready' ? 'ready' : e.verdict === 'fix_first' ? 'fix first' : 'no verdict';
   const who = (e.reviewers || []).filter((x) => x.role && x.role !== 'all').map((x) => `${x.role}${x.model ? ` (${x.model})` : ''}: ${x.verdict === 'ready' ? 'ready' : x.verdict ? 'fix first' : 'no verdict'}`).join(' · ');
-  return `<li class="${e.verdict === 'ready' ? 'ok' : e.verdict ? 'bad' : 'wait'}">${when}<b>Review round ${esc(e.round ?? '?')}${e.auto ? '' : ' (asked by the chat)'}: ${v}</b>${e.findings ? `<span>${esc(e.findings)} finding${e.findings === 1 ? '' : 's'}</span>` : ''}${e.change ? `<span class="tk-ch" title="The change this round judged">change ${esc(e.change)}</span>` : ''}${who ? `<small>${esc(who)}</small>` : ''}</li>`;
+  const items = e.items || [], gone = e.disproved || [];
+  const at = (f) => `<code>${esc(f.file)}${f.line ? `:${esc(f.line)}` : ''}</code>`;
+  const by = (f) => (f.by || []).filter((r) => r !== 'all').join(', ');
+  const list = items.length || gone.length ? `<details class="tk-found"><summary>${items.length ? `${items.length} finding${items.length === 1 ? '' : 's'}` : 'No findings left'}${gone.length ? ` · ${gone.length} disproved` : ''}${e.unchecked ? ' · not checked' : ''}</summary>
+    ${items.length ? `<ul>${items.map((f) => `<li><span class="tk-sev ${esc(f.severity)}">${esc(f.severity)}</span>${at(f)} ${esc(f.what)}${by(f) ? ` <small class="tk-by">found by ${esc(by(f))}</small>` : ''}</li>`).join('')}</ul>` : ''}
+    ${gone.length ? `<p class="hint">Disproved by the checker against the code, so the chat didn't get these:</p><ul class="gone">${gone.map((f) => `<li>${at(f)} <s>${esc(f.what)}</s><small>${f.same_as ? 'Repeats another finding: ' : ''}${esc(f.why)}</small></li>`).join('')}</ul>` : ''}</details>` : '';
+  return `<li class="${e.verdict === 'ready' ? 'ok' : e.verdict ? 'bad' : 'wait'}">${when}<b>Review round ${esc(e.round ?? '?')}${e.auto ? '' : ' (asked by the chat)'}: ${v}</b>${e.full ? '<span title="The contracts and claims hunters ran too">full pass</span>' : ''}${e.findings && !list ? `<span>${esc(e.findings)} finding${e.findings === 1 ? '' : 's'}</span>` : ''}${e.change ? `<span class="tk-ch" title="The change this round judged">change ${esc(e.change)}</span>` : ''}${who ? `<small>${esc(who)}</small>` : ''}${list}</li>`;
 }
 
 async function openTask(id) {

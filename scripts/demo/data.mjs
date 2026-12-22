@@ -240,7 +240,16 @@ const demoTimeline = (id) => (id !== 'demo-pay412-refunds' ? [] : [
   { at: ago(1.5), kind: 'review', round: 1, change: '7c1d2e3f', auto: true, verdict: 'fix_first', findings: 3, reviewers: [{ role: 'acceptance', model: null, verdict: 'fix_first' }, { role: 'code', model: null, verdict: 'fix_first' }] },
   { at: ago(0.9), kind: 'check', what: 'npm test', passed: false, code: 1 },
   { at: ago(0.7), kind: 'check', what: 'npm test', passed: true, code: 0 },
-  { at: ago(0.6), kind: 'review', round: 2, change: 'a1b2c3d4', auto: true, verdict: 'fix_first', findings: 2, reviewers: [{ role: 'acceptance', model: null, verdict: 'ready' }, { role: 'code', model: null, verdict: 'fix_first' }] },
+  { at: ago(0.6), kind: 'review', round: 2, change: 'a1b2c3d4', auto: true, verdict: 'fix_first', findings: 2, reviewers: [{ role: 'acceptance', model: null, verdict: 'ready' }, { role: 'code', model: null, verdict: 'fix_first' }],
+    items: [
+      { severity: 'major', file: 'src/main/java/com/acme/pay/Refunds.java', line: 88, what: 'A partial refund larger than what is left of the payment is accepted; the balance goes negative.', by: ['code'] },
+      { severity: 'minor', file: 'src/test/java/com/acme/pay/RefundsTest.java', line: 41, what: 'The test named "rejects a second full refund" never asserts the rejection.', by: ['code'] },
+    ],
+    disproved: [
+      { severity: 'major', file: 'src/main/java/com/acme/pay/Refunds.java', line: 52, what: 'amount can be null and is unboxed without a check.', by: ['code'], why: 'RefundRequest is validated at RefundController.java:31 (@NotNull amount), the only caller.', same_as: null },
+      { severity: 'major', file: 'src/main/java/com/acme/pay/Refunds.java', line: 90, what: 'Refunds can exceed the original amount.', by: ['acceptance'], why: 'The same problem as the first finding.', same_as: 'F1' },
+    ] },
+  { at: ago(0.3), kind: 'review', round: 3, change: 'b7e8f9a0', auto: true, verdict: 'ready', findings: 0, full: true, reviewers: [{ role: 'acceptance', model: null, verdict: 'ready' }, { role: 'code', model: null, verdict: 'ready' }, { role: 'contracts', model: null, verdict: 'ready' }, { role: 'claims', model: null, verdict: 'ready' }], items: [], disproved: [] },
 ]);
 const demoMoved = new Map(); // id -> the stage you moved it to, while the demo runs
 const demoStatus = new Map(); // id -> the ticket status you moved it to
