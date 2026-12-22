@@ -109,13 +109,13 @@ test('both must say ready; findings together, marked with who found them', () =>
   const f = (severity) => ({ severity, file: 'a', line: 1, what: 'w', case: 'c', fix: 'x' });
   const both = combineVerdicts([{ role: 'acceptance', v: ok('ready', [f('minor')]) }, { role: 'code', v: ok('fix_first', [f('major')]) }]);
   assert.equal(both.verdict, 'fix_first');
-  assert.deepEqual(both.findings.map((x) => x.what), ['(code) w', '(acceptance) w']);
+  assert.deepEqual(both.findings.map((x) => [x.id, x.severity, x.by]), [['F1', 'major', ['code']], ['F2', 'minor', ['acceptance']]]);
   assert.match(both.summary, /^Acceptance: s\nCode: s$/);
   assert.equal(combineVerdicts([{ role: 'acceptance', v: ok('ready') }, { role: 'code', v: ok('ready') }]).verdict, 'ready');
   const bad = combineVerdicts([{ role: 'acceptance', v: ok('ready') }, { role: 'code', v: { ok: false, error: 'no block' } }]);
   assert.deepEqual(bad, { ok: false, error: 'the code reviewer: no block' });
-  const one = ok('ready');
-  assert.equal(combineVerdicts([{ role: 'all', v: one }]), one);
+  assert.equal(combineVerdicts([{ role: 'all', v: ok('fix_first', [f('minor')]) }]).verdict, 'ready', 'Clearsky decides from the findings: only minor ones left is ready');
+  assert.equal(combineVerdicts([{ role: 'all', v: ok('ready', [f('blocker')]) }]).verdict, 'fix_first');
 });
 
 test('project rules come from the base branch, so a branch cannot change its own rules', async () => {
