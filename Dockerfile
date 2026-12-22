@@ -7,16 +7,24 @@
 #   node bin/clearsky.mjs docker up     then open http://127.0.0.1:7777 (and "Install app" in the browser)
 FROM node:22-bookworm-slim
 
+# The tools are pinned, so a rebuild gets what was checked, and gh is checked against its
+# release's checksums. Raise a version on purpose (and gh's sums with it).
 ARG GH_VERSION=2.62.0
+ARG GH_SHA256_AMD64=41c8b0698ad3003cb5c44bde672a1ffd5f818595abd80162fbf8cc999418446a
+ARG GH_SHA256_ARM64=a165413209aab98bfb1db9629b97bc9c59778d38bb7378a33a0363cf822e7965
+ARG COPILOT_VERSION=1.0.129
 RUN apt-get update && apt-get install -y --no-install-recommends \
       git ca-certificates curl poppler-utils ripgrep openssh-client unzip \
       dbus gnome-keyring libsecret-tools python3 \
-    && curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_$(dpkg --print-architecture).tar.gz" \
-      | tar -xz -C /usr/local --strip-components=1 \
+    && arch="$(dpkg --print-architecture)" \
+    && case "$arch" in amd64) sum="$GH_SHA256_AMD64" ;; arm64) sum="$GH_SHA256_ARM64" ;; *) echo "no gh checksum for $arch" >&2; exit 1 ;; esac \
+    && curl -fsSL -o /tmp/gh.tar.gz "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${arch}.tar.gz" \
+    && echo "$sum  /tmp/gh.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/gh.tar.gz -C /usr/local --strip-components=1 && rm /tmp/gh.tar.gz \
     # twg (Jira): Atlassian's installer puts it in ~/.local; here that home is /opt/twg, for everyone.
     && curl -fsSL --retry 2 https://teamwork-graph.atlassian.com/cli/install | HOME=/opt/twg bash \
     && chmod -R a+rX /opt/twg && ln -s /opt/twg/.local/bin/twg /usr/local/bin/twg \
-    && npm install -g --no-fund --no-audit @github/copilot \
+    && npm install -g --no-fund --no-audit "@github/copilot@${COPILOT_VERSION}" \
     && rm -rf /var/lib/apt/lists/* /root/.npm \
     # No ssh keys in here: git talks to GitHub over https with gh's login.
     && git config --system url.https://github.com/.insteadOf git@github.com: \
