@@ -1,8 +1,8 @@
 {
   "name": "grafana",
   "label": "Grafana",
-  "version": "1.1.0",
-  "description": "Lets Copilot chats read logs, metrics and dashboards of your environments with `grafana …`, read only, instead of a shell on servers.",
+  "version": "1.2.0",
+  "description": "Lets Copilot chats read logs, metrics and dashboards of your environments with `grafana …`, read only, instead of a shell on servers; and offers checks for watches.",
   "clearsky": 1,
   "entry": "source.mjs",
   "area": "work",
@@ -58,6 +58,28 @@
     {
       "name": "grafana",
       "about": "reads logs, metrics and dashboards as you, read only; environments that ask (prod) ask in the chat each time"
+    }
+  ],
+  "checks": [
+    {
+      "name": "new-log-kinds",
+      "label": "New kinds of log lines",
+      "about": "Fires when lines matching a LogQL query show a kind of message this watch hasn't seen in 7 days (ids, numbers and times don't count)."
+    },
+    {
+      "name": "log-count",
+      "label": "Log lines over a limit",
+      "about": "Fires when more lines than the limit match a LogQL query in the window."
+    },
+    {
+      "name": "no-logs",
+      "label": "No log lines",
+      "about": "Fires when lines that should keep coming stop: no match for a LogQL query in the window."
+    },
+    {
+      "name": "metric",
+      "label": "A metric over or under a limit",
+      "about": "Fires when the latest value of a PromQL series is above or below the limit."
     }
   ],
   "note": "Reaches the Grafana addresses you set (yours, kept in your settings only). Secrets it knows the shape of are removed from what comes back, and every call is in Copilot's changes.",

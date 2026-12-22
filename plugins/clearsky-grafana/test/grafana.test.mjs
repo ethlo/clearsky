@@ -90,3 +90,21 @@ test('keep-alive: one read per logged-in environment keeps the rotated cookie; t
   assert.equal(sessions.get('a').cookie, 'grafana_session=a2');
   assert.deepEqual(calls, ['GET a.example.com/api/user', 'GET b.example.com/api/user', 'POST b.example.com/api/user/auth-tokens/rotate']);
 });
+
+test('a log line\'s kind leaves out ids, numbers, times and quoted values', async () => {
+  const { signature } = await import('../lib/grafana.mjs');
+  const a = signature('2026-12-22T10:00:01.123Z user 81 timed out after 3012 ms (req 9f8e7d6c5b4a, "alice")');
+  const b = signature('2026-12-22T11:59:59Z user 7 timed out after 95 ms (req 0123abcd4567, "bob")');
+  assert.equal(a, b);
+  assert.equal(a, '<time> user <n> timed out after <n> ms (req <hex>, <str>)');
+  assert.equal(signature('call to 10.0.0.12:8080 failed for 123e4567-e89b-12d3-a456-426614174000'), 'call to <ip> failed for <id>');
+  assert.notEqual(signature('disk full'), signature('connection refused'));
+});
+
+test('raw rows for watches: log lines and series', async () => {
+  const { logRows, seriesOf } = await import('../lib/grafana.mjs');
+  const rows = logRows([{ schema: { fields: [{ name: 'labels' }, { name: 'Time', type: 'time' }, { name: 'Line', type: 'string' }] }, data: { values: [[{ app: 'api' }, { app: 'web' }], [2, 1], ['b', 'a']] } }]);
+  assert.deepEqual(rows.map((r) => [r.t, r.labels.app, r.line]), [[1, 'web', 'a'], [2, 'api', 'b']]);
+  const s = seriesOf([{ schema: { fields: [{ name: 'Time', type: 'time' }, { name: 'Value', type: 'number', labels: { code: '500' } }] }, data: { values: [[1, 2], [0.5, 3]] } }]);
+  assert.deepEqual(s, [{ name: '{code="500"}', values: [0.5, 3] }]);
+});

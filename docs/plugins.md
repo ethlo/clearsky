@@ -138,6 +138,7 @@ Besides `fetch`, a plugin can have:
 | `login`, `logins` | A login started from Settings, or several with a button each (Grafana's environments). Plugins that run inside only. |
 | `keepAlive(ctx)`, `vpnTargets(env)` | Keep a web session from expiring; name hosts behind your VPN for its check. Inside only. |
 | `doors` | Commands for Copilot chats, see below. Inside only. |
+| `checks` | Checks a watch can run on a schedule, see below. Inside only. |
 
 `ctx` has `env` (its own settings), `fetch` and `json` (which refuse hosts not in the manifest), `run(bin, args)` (only its `clis`) and `dataDir` (its data folder, in the sandbox). A plugin that runs inside Clearsky can instead export a function, `export default (lends) => ({ … })`, to get what Clearsky lends it, such as `lends.findBrowser()`.
 
@@ -148,6 +149,25 @@ To try it while you write it, `clearsky add ./clearsky-weather` and restart; add
 A Copilot chat runs in a sandbox that holds none of your logins. A door is how a plugin that runs inside Clearsky does something for it with what the plugin holds: the chat runs `grafana logs test '{app="api"}'` (or `door grafana …` for any plugin's door), and Clearsky passes it to the plugin's `doors.grafana.run(argv, door)`, which answers with `{ code, stdout, stderr }`. The door decides what to ask first: `door.ask({ title, detail })` puts a card in the chat and resolves to your answer, and Grafana asks for production that way. `door.vpn()` says whether the VPN is up. Clearsky logs every call in the agent log, removes secrets from the output and cuts it at 200,000 characters. Its `hint(env)` is a line added to Copilot's instructions so chats know the door is there.
 
 A door has to be listed in the manifest's `doors`, needs `outside` (a sandboxed plugin can't hold anything a chat shouldn't see, so it has nothing to lend), and can't take a name Clearsky uses itself, such as `git`, `twg` or `outside`.
+
+## Checks
+
+A watch is a schedule with a check (Schedules → Only when): on its schedule Clearsky runs the check, a fixed query with no AI, and starts a chat (or just pushes to your phone) only when it finds something. A plugin that runs inside Clearsky offers checks by listing them in the manifest, `"checks": [{ "name": "new-log-kinds", "label": "New kinds of log lines", "about": "…" }]`, and giving each one in its code:
+
+```js
+checks: {
+  'new-log-kinds': {
+    onlyNew: true, // "Only what's new" ticked by default
+    params: (env) => [{ key: 'env', label: 'Environment', required: true, choices: ['test', 'prod'] }, { key: 'query', label: 'Query', required: true }],
+    async run(params, check) { // check: { env, vpn() }
+      return { tripped: true, summary: '12 lines, 3 kinds', items: [{ key: 'api|timeout <n> ms', text: '9× request timed out after 3012 ms' }] };
+    },
+  },
+},
+checkNeedsApproval(params, env) { return params.env === 'prod'; },
+```
+
+`tripped` is the check's own condition. `items` are what it found, each with a stable `key`: with "Only what's new", a watch fires only on keys it hasn't seen in 7 days (the run ledger keeps them). `{ skip: 'why' }` skips a run without failing it (the VPN is off, say). When `checkNeedsApproval` says so, the watch runs only once you approve its exact check: plugin, check and settings; changing any of them asks again. Clearsky removes secrets from the items before a chat or a push sees them, waits out a cooldown before the same finding fires again, and caps how many chats a watch starts a day.
 
 ## Publishing one
 
@@ -167,4 +187,4 @@ A plugin's tests that load it the way Clearsky does need a Clearsky checkout: `t
 
 ## What's next
 
-A plugin can't add Copilot skills yet; a team pack can. Doors only come from plugins that run inside, so a sandboxed plugin has no way to answer a chat.
+A plugin can't add Copilot skills yet; a team pack can. Doors and checks only come from plugins that run inside, so a sandboxed plugin has no way to answer a chat or feed a watch.

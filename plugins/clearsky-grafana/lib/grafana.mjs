@@ -151,7 +151,15 @@ export function createGrafana({ instances, tokens = {}, sessions, fetch = global
     return out;
   }
 
-  return { run, call, datasources, find, keepAlive };
+  // Raw reads for watches (../source.mjs checks): log lines and metric series.
+  async function logLines(inst, expr, { from = 'now-15m', to = 'now', limit = 1000, ds } = {}) {
+    return logRows(await query(inst, await pick(inst, 'loki', ds), { expr, queryType: 'range', maxLines: limit }, from, to));
+  }
+  async function metricSeries(inst, expr, { from = 'now-15m', to = 'now', ds } = {}) {
+    return seriesOf(await query(inst, await pick(inst, 'prometheus', ds), { expr, range: true, maxDataPoints: 200 }, from, to));
+  }
+
+  return { run, call, datasources, find, keepAlive, logLines, metricSeries };
 }
 
 // The grafana_session cookie in a response's Set-Cookie headers, as "name=value".
@@ -161,8 +169,8 @@ export function sessionCookie(setCookies) {
 }
 
 const iso = (t) => (typeof t === 'number' ? new Date(t > 1e14 ? t / 1e6 : t).toISOString() : String(t));
-// Log lines, oldest first: "time  {labels}  line".
-export function formatLogs(frames, limit = 200) {
+// Log lines from query frames, oldest first: [{ t, labels, line }].
+export function logRows(frames) {
   const rows = [];
   for (const f of frames) {
     const fields = f.schema?.fields || [], vals = f.data?.values || [];
@@ -170,13 +178,45 @@ export function formatLogs(frames, limit = 200) {
     const line = li >= 0 ? li : fields.findIndex((x, i) => i !== ti && x.type === 'string' && x.name !== 'labels' && x.name !== 'id');
     for (let i = 0; i < (vals[ti] || vals[line] || []).length; i++) {
       const labels = lab >= 0 ? vals[lab][i] : fields[line]?.labels;
-      const l = labels && typeof labels === 'object' ? Object.entries(labels).filter(([k]) => /^(app|job|container|pod|level|service_name|namespace)$/.test(k)).map(([k, v]) => `${k}=${v}`).join(',') : '';
-      rows.push([ti >= 0 ? vals[ti][i] : 0, `${ti >= 0 ? iso(vals[ti][i]) : ''}  ${l ? `{${l}}  ` : ''}${vals[line]?.[i] ?? ''}`]);
+      rows.push({ t: ti >= 0 ? vals[ti][i] : 0, labels: labels && typeof labels === 'object' ? labels : {}, line: String(vals[line]?.[i] ?? '') });
     }
   }
-  rows.sort((a, b) => (a[0] > b[0] ? 1 : -1));
-  const out = rows.slice(-limit).map((r) => r[1]);
+  return rows.sort((a, b) => (a.t > b.t ? 1 : a.t < b.t ? -1 : 0));
+}
+const shortLabels = (labels) => Object.entries(labels).filter(([k]) => /^(app|job|container|pod|level|service_name|namespace)$/.test(k)).map(([k, v]) => `${k}=${v}`).join(',');
+// Log lines, oldest first: "time  {labels}  line".
+export function formatLogs(frames, limit = 200) {
+  const rows = logRows(frames);
+  const out = rows.slice(-limit).map((r) => { const l = shortLabels(r.labels); return `${r.t ? iso(r.t) : ''}  ${l ? `{${l}}  ` : ''}${r.line}`; });
   return out.length ? `${out.join('\n')}${rows.length > limit ? `\n(${rows.length - limit} older lines left out; use --limit or a narrower query)` : ''}` : 'no log lines in that range';
+}
+
+// A log line's kind: the same message with its ids, numbers, times, addresses and quoted values
+// taken out, so "user 81 timed out after 3012 ms" and "user 7 timed out after 95 ms" are one kind.
+export function signature(line) {
+  return String(line)
+    .replace(/\b\d{4}-\d{2}-\d{2}[T ][\d:.,]+(Z|[+-]\d{2}:?\d{2})?/g, '<time>')
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '<id>')
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}(:\d+)?\b/g, '<ip>')
+    .replace(/\b(?=[0-9a-f]*\d)[0-9a-f]{8,}\b/gi, '<hex>')
+    .replace(/"[^"]{0,200}"|'[^']{0,200}'/g, '<str>')
+    .replace(/\b\d+(\.\d+)?\b/g, '<n>')
+    .replace(/\s+/g, ' ').trim().slice(0, 240);
+}
+
+// Metric series from query frames: [{ name, values }].
+export function seriesOf(frames) {
+  const out = [];
+  for (const f of frames) {
+    const fields = f.schema?.fields || [], vals = f.data?.values || [];
+    const ti = fields.findIndex((x) => x.type === 'time');
+    fields.forEach((fd, i) => {
+      if (i === ti || fd.type !== 'number') return;
+      const name = fd.labels && Object.keys(fd.labels).length ? `{${Object.entries(fd.labels).map(([k, x]) => `${k}="${x}"`).join(', ')}}` : fd.config?.displayNameFromDS || fd.name;
+      out.push({ name, values: (vals[i] || []).filter((x) => typeof x === 'number') });
+    });
+  }
+  return out;
 }
 // One line per series: labels, points, min / max / last; with raw, every point.
 export function formatMetrics(frames, raw = false) {
