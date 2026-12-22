@@ -33,6 +33,12 @@ test('a command in the VM\'s own checkout keeps its VM, also through a link; ano
   assert.ok(!within('/data/dev', '/data/dev/repo', resolve));
 });
 
+test('a folder that isn\'t there is compared without its `..`', async () => {
+  const { within } = await import('../bin/clearsky.mjs');
+  assert.ok(!within('/nowhere/dev/repo/../..', '/nowhere/dev/repo'));
+  assert.ok(within('/nowhere/dev/repo/sub/../mod', '/nowhere/dev/repo'));
+});
+
 test('Your containers takes docker or podman', () => {
   assert.equal(validate({ AGENT_HOST_CONTAINERS: 'podman' }).AGENT_HOST_CONTAINERS, 'podman');
   assert.throws(() => validate({ AGENT_HOST_CONTAINERS: 'lxc' }), /docker or podman/);

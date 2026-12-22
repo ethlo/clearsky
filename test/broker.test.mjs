@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
+import { connect } from 'node:net';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -177,5 +178,31 @@ test('the twg door is for Jira, and reads files only from the chat\'s folders', 
     const desc = await go(['jira', 'workitem', 'create', '--space', 'ABC', '--summary', 'S', '--description-file', join(dir, 'secret.txt')]);
     assert.equal(desc.code, 1); assert.match(desc.err, /only from this chat's folders and \$TMPDIR/);
     assert.equal(asked.length, 1, 'only the command with the chat\'s own file asked');
+  } finally { server.close(); }
+});
+
+test('a command runs only in the chat\'s folders: `..` and links that lead out are refused', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'broker-cwd-'));
+  const path = join(dir, 's', 'broker.sock');
+  const work = join(dir, 'home', 'dev', 'repo'); mkdirSync(join(work, 'sub'), { recursive: true });
+  symlinkSync(join(dir, 'home'), join(work, 'out')); // leads out of the chat's folder
+  symlinkSync(join(work, 'sub'), join(dir, 'home', 'dev', 'here')); // leads into it
+  const ran = [];
+  const server = serveBroker({ path, where: (key) => (key === 'k1' ? [work] : null), vm: async ({ cwd }) => { ran.push(cwd); return 0; } });
+  await new Promise((r) => server.once('listening', r));
+  // The sandbox can write to the socket itself, so the request is sent by hand, not by scripts/sandbox-bin.
+  const send = (cwd) => new Promise((r) => {
+    const s = connect(path, () => s.write(`${JSON.stringify({ tool: 'vm', argv: ['cat', '.ssh/id_ed25519'], cwd, key: 'k1' })}\n`));
+    let out = ''; s.on('data', (d) => { out += d; }); s.on('close', () => r(out));
+  });
+  try {
+    for (const cwd of [`${work}/..`, `${work}/../..`, `${work}/sub/../../..`, join(work, 'out'), join(work, 'out', 'dev'), 'home/dev/repo', join(work, 'gone')]) {
+      assert.match(await send(cwd), /only in your folders/, cwd);
+    }
+    assert.deepEqual(ran, [], 'nothing outside the chat\'s folder reached the VM');
+    await send(`${work}/sub/..`);
+    await send(join(dir, 'home', 'dev', 'here'));
+    const real = realpathSync(work);
+    assert.deepEqual(ran, [real, join(real, 'sub')], 'the VM gets the real folder');
   } finally { server.close(); }
 });
