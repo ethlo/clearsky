@@ -1100,8 +1100,13 @@ function drawAgent() {
     sel.title = started ? `This chat runs in ${(i.agents || []).find((a) => a.name === chat.agent)?.label || chat.agent}` : 'The agent for this chat (Auto: Settings → Agent decides by its folder and repo)';
   }
   const a = agentShown();
-  // [{ id, name }] as the agent lists them (Settings → Agent → Model).
-  $('#cp-models').innerHTML = (a.models || i.models || []).map((m) => `<option value="${esc(m.id)}"${m.name !== m.id ? ` label="${esc(m.name)}"` : ''}>`).join('');
+  // The models this chat's agent offers, as Settings → Agent allows them ([{ id, name }]). A model
+  // the chat had that isn't offered any more falls back to the agent's default.
+  const was = $('#cp-model').value || cpPrefs.model || '';
+  // (Claude Code lists its default as a model of its own: that's "Default model" here.)
+  const ms = (a.offered || a.models || []).filter((m) => m.id !== 'default');
+  $('#cp-model').innerHTML = `<option value="">Default model</option>${ms.map((m) => `<option value="${esc(m.id)}"${m.description ? ` title="${esc(m.description)}"` : ''}>${esc(m.name)}</option>`).join('')}`;
+  $('#cp-model').value = ms.some((m) => m.id === was) ? was : '';
   $('#cp-effort').innerHTML = `<option value="">Balanced</option>${(a.efforts || []).map((e) => `<option>${esc(e)}</option>`).join('')}`;
   $('#cp-effort').value = cpPrefs.effort || '';
   // Claude Code has no effort picker here.

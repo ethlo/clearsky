@@ -206,8 +206,7 @@
               <input type="file" id="cp-file" multiple hidden>
               <select class="cb-sel" id="cp-agent" hidden title="The agent for this chat (Auto: Settings → Agent decides by its folder and repo)"></select>
               <select class="cb-sel" id="cp-perm" title="What __AGENT__ may do without asking"></select>
-              <input class="cb-sel cb-model" id="cp-model" list="cp-models" placeholder="Auto" spellcheck="false" title="Model (empty: __AGENT__'s default)">
-              <datalist id="cp-models"></datalist>
+              <select class="cb-sel cb-model" id="cp-model" title="Model: the ones Settings → Agent offers in chats"><option value="">Default model</option></select>
               <select class="cb-sel" id="cp-effort" title="Reasoning effort"><option value="">Balanced</option></select>
               <button class="cb-btn" id="chat-mic" type="button" hidden title="Talk: click, speak, click again to stop" aria-label="Talk" aria-pressed="false"><svg viewBox="0 0 16 16"><rect x="5.75" y="1.75" width="4.5" height="8" rx="2.25"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.25"/></svg></button>
               <label class="cb-check" title="Fix common typos as you type (teh → the, dont → don't). Code, paths, links and commands are left alone. Backspace right after a fix puts your word back."><input type="checkbox" id="cp-autofix"><span id="cp-autofix-label">Auto-fix</span></label>
