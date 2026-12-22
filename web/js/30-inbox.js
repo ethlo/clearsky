@@ -181,7 +181,7 @@ async function mergePr(n, btn) {
 // Doing the next step: the reviewer picker in place, Copilot in its chat, or GitHub/Jira.
 async function runNext(it, btn, quick = false) {
   // Which skill a Copilot start picks depends on the skills you have: know them first.
-  if (!chat.info && nextStep(it)?.run === 'copilot') await loadCopilotInfo();
+  if (!chat.info && nextStep(it)?.run === 'copilot') await loadAgentInfo();
   const n = nextStep(it);
   if (!n || n.wait) return;
   if (n.run === 'url') return window.open(n.url, '_blank', 'noopener');

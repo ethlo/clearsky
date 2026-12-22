@@ -360,7 +360,7 @@ $('#board').addEventListener('click', async (e) => {
   if (open) { e.preventDefault(); openTaskChat({ id: open.dataset.bdOpen, cwd: open.dataset.cwd }); }
   if (promote) {
     promote.disabled = true;
-    try { await post('/api/copilot/kind', { chat: promote.dataset.bdPromote, kind: 'task' }); boardToast('It is a task now: its next DONE: starts a review.'); }
+    try { await post('/api/chat/kind', { chat: promote.dataset.bdPromote, kind: 'task' }); boardToast('It is a task now: its next DONE: starts a review.'); }
     catch (err) { boardToast(`Couldn't change it: ${esc(err.message)}`); }
     loadBoard(true);
   }

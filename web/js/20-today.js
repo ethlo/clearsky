@@ -45,7 +45,7 @@ menu.addEventListener('click', (e) => {
   const rs = e.target.closest('[data-resume]');
   if (rs) { menu.hidden = true; openChat(true, true); return openSession(rs.dataset.resume, rs.dataset.cwd); }
   const sk = e.target.closest('[data-run]');
-  if (sk) { menu.hidden = true; startCopilotOn({ ...refFromUrl(menu.dataset.ask), title: menu.dataset.title }, sk.dataset.run, e.shiftKey); }
+  if (sk) { menu.hidden = true; startChatOn({ ...refFromUrl(menu.dataset.ask), title: menu.dataset.title }, sk.dataset.run, e.shiftKey); }
   const ho = e.target.closest('[data-handoff]');
   if (ho) { menu.hidden = true; handOff({ ...refFromUrl(menu.dataset.ask), title: menu.dataset.title }, ho.dataset.handoff || null); }
 });
@@ -72,12 +72,12 @@ async function openAskMenu(btn) {
   menu.style.top = `${r.bottom + window.scrollY + 6}px`;
   menu.style.left = `${Math.max(12, Math.min(r.right + window.scrollX - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 12))}px`;
   menu.querySelector('button').focus();
-  if (!chat.info) { await loadCopilotInfo(); if (!menu.hidden && menu.dataset.ask === btn.dataset.ask) draw(); }
+  if (!chat.info) { await loadAgentInfo(); if (!menu.hidden && menu.dataset.ask === btn.dataset.ask) draw(); }
 }
 
 // A new chat about one item. With a skill, the start box asks for anything to add first
 // (Enter starts it as it is, Shift+click skips the box); "Ask a question" opens the chat box.
-async function startCopilotOn(ref, skill, quick = false) {
+async function startChatOn(ref, skill, quick = false) {
   const pick = !skill ? null : quick ? { skill, extra: '' } : await askStart({ label: refLabel(ref), title: ref.title, skill });
   if (skill && !pick) return;
   if (!chat.session || chat.turns || chat.stop) newChat();

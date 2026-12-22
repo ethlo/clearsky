@@ -259,7 +259,7 @@ async function renderMap() {
   const el = $('#map');
   el.innerHTML = skeleton(4);
   let d;
-  try { d = await getJson('/api/copilot/map'); } catch (e) { el.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  try { d = await getJson('/api/chat/map'); } catch (e) { el.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
   el.innerHTML = d.chats.length ? `${d.chats.map((ch) => mapChat(ch, d.jira)).join('')}`
     : `<div class="empty">Nothing yet. As ${AGENT} builds, tests, reviews, pushes, comments and moves tickets from its sandbox, each chat\'s map shows here.</div>`;
 }

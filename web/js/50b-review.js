@@ -61,7 +61,7 @@ async function openReview() {
   $('#rv-body').innerHTML = '<span class="typing">Loading</span>';
   $('#rv-name').textContent = 'Review'; $('#rv-sub').textContent = '';
   try {
-    review.data = await getJson(`/api/copilot/change?chat=${encodeURIComponent(chat.session)}&cwd=${encodeURIComponent(chat.cwd || '')}`);
+    review.data = await getJson(`/api/chat/change?chat=${encodeURIComponent(chat.session)}&cwd=${encodeURIComponent(chat.cwd || '')}`);
     if (review.data.cwd !== review.cwd) { review.comments = []; review.open = new Set(); review.cwd = review.data.cwd; }
     drawReview();
   } catch (e) { $('#rv-body').innerHTML = `<div class="err">${esc(e.message)}</div>`; }

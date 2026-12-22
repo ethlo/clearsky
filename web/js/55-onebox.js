@@ -107,7 +107,7 @@ function oneboxOpen() {
   oneboxDraw();
   $('#ob-q').focus();
   // Skills and servers fill in if they weren't loaded yet.
-  if (!chat.info) loadCopilotInfo().then(() => { if (!ob.hidden) { obIndex = oneboxIndex(); oneboxDraw(); } }).catch(() => {});
+  if (!chat.info) loadAgentInfo().then(() => { if (!ob.hidden) { obIndex = oneboxIndex(); oneboxDraw(); } }).catch(() => {});
   if (!serversData) getJson('/api/servers').then((d) => { serversData = d; if (!ob.hidden) { obIndex = oneboxIndex(); oneboxDraw(); } }).catch(() => {});
 }
 function oneboxClose() { ob.hidden = true; }

@@ -213,7 +213,7 @@ test('every view renders without page errors', { skip: !chromium && 'Playwright 
   await page.waitForFunction(() => location.hash === '#plugins' && !document.querySelector('#plug-list').hidden);
 
   // Nothing set and nothing picked yet: a new chat starts Sandboxed where the sandbox can run, else in Ask.
-  const fallback = (await (await fetch(`${base}/api/copilot`)).json()).defaults.fallbackPermission;
+  const fallback = (await (await fetch(`${base}/api/chat`)).json()).defaults.fallbackPermission;
   assert.ok(['sandboxed', 'ask'].includes(fallback));
   await page.goto(`${base}/#copilot`);
   await page.waitForFunction((f) => document.querySelector('#cp-perm').value === f, fallback, { timeout: 5000 });

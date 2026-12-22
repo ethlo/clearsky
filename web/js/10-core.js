@@ -208,7 +208,7 @@ function sessionChips(url) {
   return list?.length ? `<div class="cps">${list.slice(0, 2).map(chip).join('')}</div>` : '';
 }
 async function loadLinks() {
-  try { cpLinks = await getJson('/api/copilot/links'); } catch { return; }
+  try { cpLinks = await getJson('/api/chat/links'); } catch { return; }
   renderToday();
   drawCtx();
   if (typeof drawStage === 'function') drawStage();
