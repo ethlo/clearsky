@@ -51,3 +51,25 @@ test('remembers who you last asked to review, per repo', () => {
   assert.deepEqual(lastReviewers(file, 'acme/api'), ['alex', 'sam']);
   assert.deepEqual(lastReviewers(file, 'acme/new'), ['kim'], 'a repo you haven\'t picked for yet gets your last pick');
 });
+
+test('a state file that can\'t be read is never written over with only one change', async () => {
+  const { writeFileSync, readFileSync, rmSync } = await import('node:fs');
+  const file = join(mkdtempSync(join(tmpdir(), 'clearsky-state-')), 'state.json');
+  setDismissed(file, { key: 'a', stamp: '1' });
+  setDismissed(file, { key: 'b', stamp: '2' });
+  // Broken file, good copy from before the last write: that copy is used, and changes go on from it.
+  writeFileSync(file, '{"dismissed": {"a": "1", "b"');
+  assert.deepEqual(dismissed(file), { a: '1' });
+  setDismissed(file, { key: 'c', stamp: '3' });
+  assert.deepEqual(dismissed(file), { a: '1', c: '3' });
+  // Both broken: shown as empty, and a change is refused instead of wiping the file.
+  writeFileSync(file, 'not json');
+  writeFileSync(`${file}.bak`, 'not json either');
+  assert.deepEqual(dismissed(file), {});
+  assert.throws(() => setDismissed(file, { key: 'd', stamp: '4' }), /can't save: .*state\.json can't be read/);
+  assert.equal(readFileSync(file, 'utf8'), 'not json', 'the file is left as it was');
+  // Removed (or fixed): changes work again.
+  rmSync(file); rmSync(`${file}.bak`);
+  setDismissed(file, { key: 'd', stamp: '4' });
+  assert.deepEqual(dismissed(file), { d: '4' });
+});

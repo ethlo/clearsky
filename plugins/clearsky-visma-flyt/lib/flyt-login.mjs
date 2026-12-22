@@ -3,9 +3,9 @@
 // port on, waits until the portal has set its login cookies, then reads them and closes the
 // window. Uses Node's built-in WebSocket, so nothing to install.
 
-import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { API, PORTAL, sessionFromCookies, renew, defaultStore } from './flyt.mjs';
@@ -46,7 +46,10 @@ async function devtools(url) {
 export async function browserLogin({ schoolKey, browser = findBrowser(), url, api = API, timeoutMs = 10 * 60_000, extraArgs = [] } = {}) {
   if (!browser) throw new Error('No Chrome or Chromium found. Install one, or set CLEARSKY_BROWSER to its path.');
   const start = url || (schoolKey ? `${PORTAL}/${encodeURIComponent(schoolKey)}` : PORTAL);
-  const profile = mkdtempSync(join(tmpdir(), 'clearsky-flyt-'));
+  // In your home, not /tmp: the login's cookies are there while it runs.
+  const logins = join(homedir(), '.cache', 'clearsky', 'logins');
+  mkdirSync(logins, { recursive: true, mode: 0o700 });
+  const profile = mkdtempSync(join(logins, 'flyt-'));
   const proc = spawn(browser, [`--user-data-dir=${profile}`, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
     '--no-first-run', '--no-default-browser-check', '--disable-sync', ...extraArgs, start], { stdio: 'ignore' });
   let exited = false;
