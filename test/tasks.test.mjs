@@ -51,6 +51,16 @@ test('the timeline lists reviews and checks oldest first', () => {
   assert.equal(t[2].verdict, 'ready');
   assert.equal(t[2].change, '01234567');
   assert.deepEqual(t[2].reviewers, [{ role: 'code', model: null, verdict: 'ready' }]);
+  assert.deepEqual(t[2].items, []);
+});
+
+test('a round keeps its findings and what the checker disproved, checked again', () => {
+  const [r] = timelineOf([{ at: '1', where: 'review', decided: 'reviewed', verdict: 'fix first', round: 1, full: true,
+    items: [{ severity: 'major', file: 'a.js', line: 3, what: 'off by one', by: ['code'] }, 'junk'],
+    disproved: [{ severity: 'nope', file: 'b.js', line: 'x', what: 'null deref', by: ['code'], why: 'b.js:2 guards it', same_as: null }] }]);
+  assert.deepEqual(r.items, [{ severity: 'major', file: 'a.js', line: 3, what: 'off by one', by: ['code'] }]);
+  assert.deepEqual(r.disproved, [{ severity: 'minor', file: 'b.js', line: null, what: 'null deref', by: ['code'], why: 'b.js:2 guards it', same_as: null }]);
+  assert.equal(r.full, true);
 });
 
 test('PRs are matched to the open list by number or branch', () => {

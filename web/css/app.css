@@ -1468,6 +1468,17 @@ button.stage-chip:hover { border-color: var(--accent); color: var(--text); }
 .tk-line .tk-at { color: var(--muted); font-size: 12px; min-width: 64px; }
 .tk-line code { font-size: 12px; color: var(--text-2); }
 .tk-line small, .tk-line .tk-ch { color: var(--muted); font-size: 12px; }
+.tk-found { flex-basis: 100%; font-size: 13px; }
+.tk-found summary { cursor: pointer; color: var(--text-2); }
+.tk-found ul { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; }
+.tk-found ul li::before { content: none; }
+.tk-found li { display: block; }
+.tk-found li small { display: block; margin-left: 0; }
+.tk-found li small.tk-by { display: inline; margin-left: 6px; white-space: nowrap; }
+.tk-found .gone li { color: var(--muted); }
+.tk-sev { display: inline-block; min-width: 46px; margin-right: 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+.tk-sev.blocker, .tk-sev.major { color: var(--red); }
+.tk-found .hint { margin: 6px 0 0; }
 /* Tasks board (web/js/50d-board.js): a column per stage, cards, lanes, and the filter bar. */
 .page.bd-page { max-width: none; }
 .bd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }

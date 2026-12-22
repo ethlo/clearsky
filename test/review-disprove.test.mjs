@@ -180,3 +180,12 @@ test('an unreadable hunter makes the round unreadable', async () => {
   assert.equal(r.v.ok, false);
   assert.match(r.v.error, /the claims hunter: there is no ```verdict block/);
 });
+
+import { findingItems } from '../lib/review.mjs';
+test('the log keeps short findings, at most 30', () => {
+  const items = findingItems(Array.from({ length: 40 }, (_, i) => f(`F${i + 1}`, 'major', 'code', { what: 'x'.repeat(500), why: 'y' })), true);
+  assert.equal(items.length, 30);
+  assert.equal(items[0].what.length, 300);
+  assert.deepEqual(Object.keys(items[0]), ['severity', 'file', 'line', 'what', 'by', 'why', 'same_as']);
+  assert.deepEqual(Object.keys(findingItems([f('F1', 'minor')])[0]), ['severity', 'file', 'line', 'what', 'by']);
+});
