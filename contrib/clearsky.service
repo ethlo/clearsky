@@ -16,6 +16,11 @@ Environment=CLEARSKY_SUPERVISED=1
 Environment=PATH=/usr/bin:%h/.local/bin:/usr/local/bin:/bin
 Restart=always
 RestartSec=2
+# Clearsky pings this while it is well (lib/health.mjs); a hung server is restarted.
+WatchdogSec=120
+NotifyAccess=all
+# SIGTERM gets a clean stop: agents, VMs and the sandbox proxy first.
+TimeoutStopSec=20
 
 [Install]
 WantedBy=default.target
