@@ -61,3 +61,37 @@ test('the file keeps the schedules only, written through a temporary file of its
   assert.deepEqual(readSchedules(file), [{ id: 'a', name: 'x' }]);
   assert.deepEqual(readdirSync(dir), ['schedules.json']);
 });
+
+test('minutes and cron lines', async () => {
+  const { parseCron, cronNext } = await import('../lib/cron.mjs');
+  assert.deepEqual(parseWhen('every 15m'), { everyMinutes: 15 });
+  assert.deepEqual(parseWhen('every 30 min'), { everyMinutes: 30 });
+  assert.equal(parseWhen('every 4m'), null); // at least 5
+  assert.deepEqual(parseWhen('cron */10 8-17 * * mon-fri'), { cron: '*/10 8-17 * * mon-fri' });
+  assert.deepEqual(parseWhen('0 9 * * 1-5'), { cron: '0 9 * * 1-5' }); // a bare cron line
+  assert.equal(parseWhen('cron 61 * * * *'), null);
+  assert.equal(whenText(parseWhen('cron 0 9 * * 1-5')), 'cron 0 9 * * 1-5');
+  assert.equal(whenText(parseWhen('every 20 minutes')), 'every 20m');
+  assert.match(cleanSchedule({ name: 'x', prompt: 'y', when: 'cron 61 * * * *' }).error, /minute: 61/);
+  // every 15m: on the quarter hours, starting again at midnight
+  assert.equal(nextRun(parseWhen('every 15m'), at('2026-11-24T10:20')), at('2026-11-24T10:30'));
+  assert.equal(nextRun(parseWhen('every 25m'), at('2026-11-24T23:50')), at('2026-11-25T00:00'));
+  // cron: weekdays in office hours; Friday evening goes to Monday morning
+  const w = parseWhen('cron */10 8-17 * * mon-fri');
+  assert.equal(nextRun(w, at('2026-11-24T10:20')), at('2026-11-24T10:30'));
+  assert.equal(nextRun(w, at('2026-11-27T17:55')), at('2026-11-30T08:00'));
+  // both day fields set: either matches, as in cron
+  const c = parseCron('0 12 1 * sun');
+  assert.equal(cronNext(c, at('2026-11-24T00:00')), at('2026-11-29T12:00')); // Sunday the 29th
+  assert.equal(cronNext(c, at('2026-11-29T13:00')), at('2026-12-01T12:00')); // the 1st
+  assert.equal(cronNext(parseCron('0 0 29 2 *'), at('2026-03-01T00:00')), at('2028-02-29T00:00'));
+  assert.throws(() => parseCron('* * *'), /five fields/);
+  assert.throws(() => parseCron('5-1 * * * *'), /backwards/);
+});
+
+test('a late frequent run still runs; a late daily one is missed', () => {
+  const s = { id: 'w', when: parseWhen('every 15m'), createdAt: new Date(at('2026-11-24T08:00')).toISOString() };
+  assert.equal(dueNow(s, at('2026-11-24T18:00')).action, 'run');
+  const d = { id: 'd', when: parseWhen('daily 08:30'), createdAt: new Date(at('2026-11-24T08:00')).toISOString() };
+  assert.equal(dueNow(d, at('2026-11-24T18:00')).action, 'skip');
+});
