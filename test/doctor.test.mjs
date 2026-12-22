@@ -6,7 +6,7 @@ import { checks, suggestions, ready, doctorText, installHint, canSandbox } from 
 const fakeRun = (answers) => async (cmd, args) => answers[`${cmd} ${args.join(' ')}`] || { ok: false, missing: true, out: '' };
 
 test('a machine with everything is ready, and says who is logged in', async () => {
-  const list = await checks({ platform: 'linux', env: {}, nodeVersion: '22.4.0', has: () => true, srt: async () => true, calendars: () => [{}], browser: () => '/usr/bin/chromium',
+  const list = await checks({ platform: 'linux', env: {}, nodeVersion: '22.13.0', has: () => true, srt: async () => true, calendars: () => [{}], browser: () => '/usr/bin/chromium',
     copilotBin: '/usr/bin/copilot',
     run: fakeRun({ 'gh auth status': { ok: true, out: 'github.com\n  ✓ Logged in to github.com account alex (keyring)' },
       'twg auth profile list -o json': { ok: true, out: '{"profiles":[{"name":"default","site":"acme.atlassian.net"}]}' } }) });
@@ -27,7 +27,7 @@ test('missing tools come with the install command for that OS, and no token is a
   assert.match(mac.find((c) => c.id === 'calendar').detail, /iCal/);
   assert.equal(installHint('gh', 'linux', 'dnf').command, 'sudo dnf install gh');
   const text = doctorText(mac);
-  assert.match(text, /✗ Node 22/);
+  assert.match(text, /✗ Node 22.13/);
   assert.doesNotMatch(text, /token/i);
 });
 

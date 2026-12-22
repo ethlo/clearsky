@@ -4,7 +4,7 @@
 
 let schedData = { schedules: [], running: [], sandbox: true };
 let schedEdit = null; // the schedule being changed ('new' for a new one)
-const SC_TEXT = { working: ['Running', 'green'], 'needs-you': ['Needs your OK', 'amber'], done: ['Done', 'green'], failed: ['Didn’t run', 'red'], missed: ['Missed', 'gray'], stopped: ['Stopped', 'amber'] };
+const SC_TEXT = { working: ['Running', 'green'], 'needs-you': ['Needs your OK', 'amber'], done: ['Done', 'green'], failed: ['Didn’t run', 'red'], missed: ['Missed', 'gray'], skipped: ['Skipped', 'gray'], queued: ['Waiting', 'gray'], stopped: ['Stopped', 'amber'] };
 
 async function loadSchedules() {
   try { schedData = await getJson('/api/schedules'); } catch { return; }

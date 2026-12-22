@@ -11,7 +11,7 @@
     "site": "node scripts/build-site.mjs"
   },
   "files": ["bin", "lib", "web", "scripts", "contrib", "docs", "plugins", "README.md", "LICENSE"],
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=22.13" },
   "optionalDependencies": { "@anthropic-ai/sandbox-runtime": "0.0.79" },
   "license": "MIT"
 }
