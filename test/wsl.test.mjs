@@ -92,7 +92,7 @@ const fakeRun = (answers) => async (cmd, args) => answers[`${cmd} ${args.join(' 
 const loggedIn = fakeRun({ 'gh auth status': { ok: true, out: 'Logged in to github.com account alex (keyring)' }, 'twg auth profile list -o json': { ok: true, out: '{"profiles":[{"site":"acme.atlassian.net"}]}' } });
 
 test('doctor under WSL2: Windows browser, iCal calendar, wslview, repos off C:, and the VM', async () => {
-  const list = await checks({ platform: 'linux', env: {}, nodeVersion: '22.4.0', has: (b) => b !== 'wslview', srt: async () => true, run: loggedIn, copilotBin: 'copilot',
+  const list = await checks({ platform: 'linux', env: {}, nodeVersion: '22.13.0', has: (b) => b !== 'wslview', srt: async () => true, run: loggedIn, copilotBin: 'copilot',
     wsl: { version: 2, distro: 'Ubuntu' }, browser: () => '/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
     vm: () => vmSupport({ platform: 'linux', wsl: { version: 2 }, exists: () => false }), folders: ['/home/alex/dev', '/mnt/c/Users/alex/dev'] });
   const by = (id) => list.find((c) => c.id === id);
@@ -109,13 +109,13 @@ test('doctor under WSL2: Windows browser, iCal calendar, wslview, repos off C:, 
 });
 
 test('doctor under WSL1 is not ready, and says how to convert', async () => {
-  const list = await checks({ platform: 'linux', env: {}, nodeVersion: '22.4.0', has: () => true, srt: async () => true, run: loggedIn, wsl: { version: 1, distro: 'Ubuntu' } });
+  const list = await checks({ platform: 'linux', env: {}, nodeVersion: '22.13.0', has: () => true, srt: async () => true, run: loggedIn, wsl: { version: 1, distro: 'Ubuntu' } });
   assert.ok(!ready(list));
   assert.equal(list.find((c) => c.id === 'wsl').fix.command, 'wsl --set-version Ubuntu 2   (in PowerShell)');
 });
 
 test('plain Linux shows no WSL checks', async () => {
-  const list = await checks({ platform: 'linux', env: {}, nodeVersion: '22.4.0', has: () => true, srt: async () => true, run: loggedIn, wsl: null, folders: ['/mnt/c/x'] });
+  const list = await checks({ platform: 'linux', env: {}, nodeVersion: '22.13.0', has: () => true, srt: async () => true, run: loggedIn, wsl: null, folders: ['/mnt/c/x'] });
   assert.ok(!list.some((c) => /^wsl/.test(c.id)));
   assert.match(list.find((c) => c.id === 'calendar').detail, /GNOME Online Accounts/);
 });

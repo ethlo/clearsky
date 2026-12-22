@@ -41,14 +41,14 @@ say() { printf '\033[1m%s\033[0m\n' "$*"; }
 warn() { printf '  ! %s\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# ---- Node 22 or newer, through nvm when that's how Node is installed here.
-node_ok() { have node && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 22 ]; }
+# ---- Node 22.13 or newer (node:sqlite without a flag), through nvm when that's how Node is installed here.
+node_ok() { have node && [ "$(node -p 'const [a, b] = process.versions.node.split(".").map(Number); a > 22 || (a === 22 && b >= 13) ? 1 : 0')" = 1 ]; }
 if ! node_ok && [ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then
   # shellcheck disable=SC1091
   . "${NVM_DIR:-$HOME/.nvm}/nvm.sh"
-  nvm use 22 >/dev/null 2>&1 || { say "Installing Node 22 with nvm"; nvm install 22; }
+  { nvm use 22 >/dev/null 2>&1 && node_ok; } || { say "Installing the newest Node 22 with nvm"; nvm install 22; }
 fi
-node_ok || { echo "Clearsky needs Node 22 or newer (https://nodejs.org, or nvm install 22)." >&2; exit 1; }
+node_ok || { echo "Clearsky needs Node 22.13 or newer (https://nodejs.org, or nvm install 22)." >&2; exit 1; }
 have git || { echo "Clearsky needs git." >&2; exit 1; }
 
 # ---- The code: this checkout, or a clone kept up to date.
