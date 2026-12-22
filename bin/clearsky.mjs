@@ -6,6 +6,8 @@
 //   clearsky --json       print the raw data as JSON (for Copilot skills / scripts)
 //   clearsky serve        serve the dashboard on http://127.0.0.1:7777
 
+// First: the environment as it was started, before Clearsky adds to it (lib/start-env.mjs).
+import '../lib/start-env.mjs';
 import { existsSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
