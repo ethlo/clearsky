@@ -1,6 +1,6 @@
 # Design: Clearsky in a container, reachable from the phone
 
-Status: **on hold** (design only, nothing built). Written 2026-10-29.
+Status: **partly built**. Written 2026-10-29. Since 2026-12-22 Clearsky has the host list and the Access token check (6 and 7 below); see [Turning it on](#turning-it-on).
 
 ## Goal
 
@@ -86,6 +86,22 @@ What this exposes, even with Access in place: Cloudflare terminates TLS, so it s
 
 When the laptop sleeps, the phone gets a Cloudflare error page. That's expected, since the service lives on the laptop.
 
+## Turning it on
+
+In `~/.config/clearsky/.env`, then Restart:
+
+```sh
+CLEARSKY_ALLOWED_HOSTS=clearsky.example.com      # the tunnel's host name (add :port if it isn't 443)
+CLEARSKY_CF_ACCESS_TEAM=yourteam                 # from yourteam.cloudflareaccess.com
+CLEARSKY_CF_ACCESS_AUD=<the application's AUD tag>  # Zero Trust → Access → Applications → your app → Additional settings
+CLEARSKY_CF_ACCESS_EMAIL=you@example.com         # optional: who may come in, besides what the Access policy says
+```
+
+- Requests to `127.0.0.1` and `localhost` work as before, with no token.
+- Requests to an allowed name need a valid `Cf-Access-Jwt-Assertion`: signed with one of the team's keys, for this team and application, not expired, and for an allowed email. Anything else gets 403, the page included. An allowed name without the two Access settings gets 403 too, so a tunnel without Access fails closed.
+- Paths under `/hooks/` skip the token and the page token: they are for webhooks, and each such route checks a secret of its own.
+- Any other host name gets 421, as before.
+
 ## Changes to Clearsky, in order
 
 1. `CLEARSKY_HOST` (default `127.0.0.1`), so the server can listen on 0.0.0.0 inside a container.
@@ -96,7 +112,7 @@ When the laptop sleeps, the phone gets a Cloudflare error page. That's expected,
 
 Phone access, only after the employer says yes:
 
-6. `CLEARSKY_ALLOWED_HOSTS`.
-7. Cloudflare Access JWT check (`CLEARSKY_CF_ACCESS_TEAM`, `CLEARSKY_CF_ACCESS_AUD`, `CLEARSKY_CF_ACCESS_EMAIL`), with a fail-closed test.
-8. Restrictions for remote requests: Ask-only Copilot, no Settings writes, no logins.
+6. `CLEARSKY_ALLOWED_HOSTS`. **Built** (lib/access.mjs).
+7. Cloudflare Access JWT check (`CLEARSKY_CF_ACCESS_TEAM`, `CLEARSKY_CF_ACCESS_AUD`, `CLEARSKY_CF_ACCESS_EMAIL`), with a fail-closed test. **Built** (test/access.test.mjs).
+8. Restrictions for remote requests: Ask-only Copilot, no Settings writes, no logins. Not built: for Clearsky running as a service, every request is remote, so this needs rethinking first.
 9. A `cloudflared` config example in `contrib/`.
