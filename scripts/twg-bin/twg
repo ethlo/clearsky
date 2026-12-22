@@ -1,0 +1,63 @@
+#!/usr/bin/env node
+// twg for the agent outside the sandbox (Ask, Full access): the real twg, with a description or
+// comment written in Markdown or wiki markup given to it as HTML, so Jira shows the formatting
+// instead of "## Goal" (lib/to-adf.mjs), and twg's plain mode, so its answers come on stdout. In
+// the sandbox, Clearsky does the same (lib/broker.mjs).
+const { spawnSync } = require('node:child_process');
+const { existsSync, mkdtempSync, writeFileSync, readFileSync, rmSync } = require('node:fs');
+const { join, delimiter, resolve } = require('node:path');
+const { tmpdir } = require('node:os');
+const { twgWrites } = require('../sandbox-bin/rules.js');
+
+// The real twg: Clearsky's setting, else the next one on PATH after this folder.
+function realTwg() {
+  const set = process.env.CLEARSKY_TWG;
+  if (set && set.includes('/')) return set;
+  const name = set || 'twg';
+  for (const dir of (process.env.PATH || '').split(delimiter)) {
+    if (!dir || resolve(dir) === __dirname) continue;
+    for (const f of process.platform === 'win32' ? [`${name}.exe`, name] : [name]) if (existsSync(join(dir, f))) return join(dir, f);
+  }
+  return null;
+}
+
+(async () => {
+  const bin = realTwg();
+  if (!bin) { process.stderr.write('twg: not found on PATH (Settings → Jira names it)\n'); process.exit(127); }
+  let argv = process.argv.slice(2), tmp = null;
+  const writes = argv[0] === 'jira' && twgWrites(argv);
+  // A ticket goes to review only once a person is asked to review its PR (lib/review-gate.mjs);
+  // Clearsky's own API says who is on it and where the move leads. If Clearsky doesn't answer,
+  // twg runs as usual.
+  if (writes && process.env.CLEARSKY_URL) {
+    const ask = async (path) => {
+      const r = await fetch(`${process.env.CLEARSKY_URL}${path}`, { signal: AbortSignal.timeout(20_000) });
+      if (!r.ok) throw new Error(`${r.status}`);
+      return r.json();
+    };
+    try {
+      const { reviewGate } = await import('../../lib/review-gate.mjs');
+      const held = await reviewGate(argv, (key) => ask(`/api/issue/${encodeURIComponent(key)}/prs?fresh`),
+        async (key) => (await ask(`/api/tasks/transitions?key=${encodeURIComponent(key)}`)).transitions || []);
+      if (held) { process.stderr.write(held); process.exit(1); }
+    } catch (e) { process.stderr.write(`twg (Clearsky): couldn't check for a reviewer: ${e.message}\n`); }
+  }
+  if (writes) {
+    try {
+      const { twgTextArgs } = await import('../../lib/to-adf.mjs');
+      argv = twgTextArgs(argv, (f) => readFileSync(f, 'utf8'), process.cwd(), (name, text) => {
+        tmp ||= mkdtempSync(join(tmpdir(), 'clearsky-twg-'));
+        writeFileSync(join(tmp, name), text, { mode: 0o600 });
+        return join(tmp, name);
+      });
+    } catch (e) { process.stderr.write(`twg (Clearsky): text left as it is: ${e.message}\n`); }
+  }
+  // The Jira site from Settings, when the command names none (a twg login can see several).
+  const site = process.env.CLEARSKY_TWG_SITE;
+  if (site && argv[0] === 'jira' && !argv.some((a) => a === '--site' || a.startsWith('--site='))) argv = [...argv, '--site', site];
+  const env = { ...process.env, TWG_PLAIN_TUI: '1' };
+  delete env.TWG_AGENT_DEFAULTS;
+  const r = spawnSync(bin, argv, { stdio: 'inherit', env });
+  if (tmp) rmSync(tmp, { recursive: true, force: true });
+  process.exit(r.status ?? 1);
+})();

@@ -1,14 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isReviewStatus, transitionOf, reviewReady, reviewGate } from '../lib/review-gate.mjs';
+import { isReviewStatus, transitionOf, reviewReady, reviewGate, reviewHold } from '../lib/review-gate.mjs';
 import { serveBroker } from '../lib/broker.mjs';
-import { ticketArgv } from '../lib/tracker.mjs';
 import { connect } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-const move = (key, status) => ticketArgv('jira', ['move', key, ...status.split(' ')]).args;
+// The moves every ticket here allows, by transition id (what twg lists without --transition-id).
+const MOVES = [{ id: '11', name: 'Start', to: 'In Progress' }, { id: '21', name: 'Send to review', to: 'Code review' }, { id: '31', name: 'Review', to: 'In Review' }];
+const movesOf = async () => MOVES;
+const move = (key, status) => ['jira', 'workitem', 'transition', '--id', key, '--transition-id', MOVES.find((m) => m.to === status).id];
 const pr = (o = {}) => ({ repo: 'acme/pay', number: 7, author: 'dev', state: 'open', pendingReviewers: [], reviewers: [], approvals: [], changesRequested: [], ...o });
 
 test('review statuses', () => {
@@ -17,10 +19,10 @@ test('review statuses', () => {
 });
 
 test('reads what a transition moves', () => {
-  assert.deepEqual(transitionOf(move('PAY-1', 'Code review')), { keys: ['PAY-1'], status: 'Code review', bulk: false });
-  assert.deepEqual(transitionOf(['jira', 'workitem', 'transition', '--key', 'pay-1,PAY-2', '--status', 'In Review']).keys, ['PAY-1', 'PAY-2']);
-  assert.equal(transitionOf(['jira', 'workitem', 'transition', '--jql', 'project = PAY', '--status', 'Review']).bulk, true);
-  assert.equal(transitionOf(['jira', 'workitem', 'comment', 'create', '--key', 'PAY-1']), null);
+  assert.deepEqual(transitionOf(move('PAY-1', 'Code review')), { keys: ['PAY-1'], transitionId: '21' });
+  assert.deepEqual(transitionOf(['jira', 'workitem', 'transition', '--id', 'pay-1', '--id=PAY-2', '--transition-id=31']).keys, ['PAY-1', 'PAY-2']);
+  assert.equal(transitionOf(['jira', 'workitem', 'transition', '--id', 'PAY-1']), null, 'only lists the moves');
+  assert.equal(transitionOf(['jira', 'workitem', 'comment', 'create', '--issue-id', 'PAY-1']), null);
 });
 
 test('a person asked, or a person who reviewed, counts; Copilot, teams and the author do not', () => {
@@ -39,30 +41,35 @@ test('the gate holds a move to review until a person is on the PR', async () => 
   const prs = { 'PAY-1': [pr()], 'PAY-2': [pr({ pendingReviewers: ['anna'] })] };
   const asked = [];
   const prsFor = async (k) => { asked.push(k); return { prs: prs[k] || [] }; };
-  assert.match(await reviewGate(move('PAY-1', 'Code review'), prsFor), /PAY-1 stays where it is.*nobody is asked to review acme\/pay#7/s);
-  assert.equal(await reviewGate(move('PAY-2', 'Code review'), prsFor), null);
-  assert.match(await reviewGate(move('PAY-3', 'In Review'), prsFor), /no PR with PAY-3/);
-  assert.equal(await reviewGate(move('PAY-1', 'In Progress'), prsFor), null);
-  assert.equal(await reviewGate(['jira', 'workitem', 'view', 'PAY-1'], prsFor), null);
-  assert.match(await reviewGate(['jira', 'workitem', 'transition', '--jql', 'x', '--status', 'Review'], prsFor), /one by one/);
-  // GitHub not set up or not answering: not held here.
-  assert.equal(await reviewGate(move('PAY-1', 'Code review'), async () => ({ prs: [], noGitHub: true })), null);
-  assert.equal(await reviewGate(move('PAY-1', 'Code review'), async () => { throw new Error('down'); }), null);
+  assert.match(await reviewGate(move('PAY-1', 'Code review'), prsFor, movesOf), /PAY-1 stays where it is: it goes to "Code review".*nobody is asked to review acme\/pay#7/s);
+  assert.equal(await reviewGate(move('PAY-2', 'Code review'), prsFor, movesOf), null);
+  assert.match(await reviewGate(move('PAY-3', 'In Review'), prsFor, movesOf), /no PR with PAY-3/);
+  assert.equal(await reviewGate(move('PAY-1', 'In Progress'), prsFor, movesOf), null);
+  assert.equal(await reviewGate(['jira', 'workitem', 'get', 'PAY-1'], prsFor, movesOf), null);
+  // A transition named for review counts too, wherever it leads.
+  assert.match(await reviewGate(move('PAY-1', 'In Progress'), prsFor, async () => [{ id: '11', name: 'Review', to: 'Peer check' }]), /goes to "Review"/);
+  // GitHub or Jira not set up or not answering: not held here.
+  assert.equal(await reviewGate(move('PAY-1', 'Code review'), async () => ({ prs: [], noGitHub: true }), movesOf), null);
+  assert.equal(await reviewGate(move('PAY-1', 'Code review'), async () => { throw new Error('down'); }, movesOf), null);
+  assert.equal(await reviewGate(move('PAY-1', 'Code review'), prsFor, async () => { throw new Error('down'); }), null);
+  // A move on the Tasks board, by status name.
+  assert.match(await reviewHold('PAY-1', 'In Review', prsFor), /PAY-1 stays where it is/);
+  assert.equal(await reviewHold('PAY-1', 'Done', prsFor), null);
 });
 
-test('the broker answers a held move without asking or running acli, even when it is on the never-ask list', async () => {
+test('the broker answers a held move without asking or running twg, even when it is on the never-ask list', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'cs-gate-'));
   const path = join(dir, 'b.sock');
   const ran = [], asked = [];
-  const server = serveBroker({ path, where: () => [dir], allow: () => ['acli jira workitem transition'],
+  const server = serveBroker({ path, where: () => [dir], allow: () => ['twg jira workitem transition'],
     ask: async (r) => { asked.push(r); return true; },
     run: (bin, args, opts, cb) => { ran.push(args); cb(null, 'ok', ''); },
-    gate: ({ argv }) => reviewGate(argv, async () => ({ prs: [pr()] })) });
+    gate: ({ argv }) => reviewGate(argv, async () => ({ prs: [pr()] }), movesOf) });
   await new Promise((r) => server.once('listening', r));
   const call = (argv) => new Promise((resolve) => {
     const s = connect(path); let out = '';
     s.on('data', (d) => { out += d; }); s.on('end', () => resolve(JSON.parse(out.trim().split('\n').at(-1))));
-    s.write(`${JSON.stringify({ tool: 'acli', argv, cwd: dir, key: 'k' })}\n`);
+    s.write(`${JSON.stringify({ tool: 'twg', argv, cwd: dir, key: 'k' })}\n`);
   });
   const held = await call(move('PAY-1', 'Code review'));
   assert.equal(held.code, 1);

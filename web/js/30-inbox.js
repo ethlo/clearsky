@@ -86,10 +86,15 @@ function itemForKey(k) {
   return { group: 'linked', kind: 'linked', k: `linked:${k}`, pr: m[1] === 'pr' ? `${m[2]}#${m[3]}` : null, ref: `${shortRepo(m[2])} #${m[3]}`, url,
     title: `${m[2]}#${m[3]}`, src: 'GitHub', glyph: 'todo', label: ['not in your lists'], step: 'Not in your lists.', data: { repo: m[2], number: Number(m[3]) } };
 }
+// One rule for links to a ticket, PR or GitHub issue: its name opens it here (the item page, which
+// has Open on GitHub/Jira ↗), and its href is the source, so Ctrl/⌘/Shift or middle-click opens
+// GitHub or Jira instead. Buttons marked ↗ and the hover card's foot go to the source; things
+// Clearsky has no page for (repos, CI runs, calendar, Links, files) go to their own site.
+const openKeyOf = (a) => a.dataset.openKey || (a.dataset.pr ? `pr:${a.dataset.pr}` : a.dataset.issue ? `issue:${a.dataset.issue}` : a.dataset.gh ? `gh:${a.dataset.gh}` : null);
 document.addEventListener('click', (e) => {
-  const a = e.target.closest('[data-open-key]');
-  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-  const it = itemForKey(a.dataset.openKey);
+  const a = e.target.closest('[data-open-key], a[data-pr], a[data-issue], a[data-gh]');
+  if (!a || a.closest('#hc') || a.matches('[data-read]') || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+  const it = itemForKey(openKeyOf(a));
   if (!it) return;
   e.preventDefault(); e.stopPropagation();
   openItem(it);
@@ -360,12 +365,29 @@ const FILTERS = {
   prs: [['state', 'State', (x) => [x.data?.status?.label]], ['read', 'Read', (x) => [x.data?.own && (x.data.own.state === 'read' ? 'read' : 'not read')]], ['repo', 'Repo', (x) => [x.data?.repo]]],
 };
 const filterVals = (f, x) => f[2](x).filter(Boolean);
-const passesFilters = (v, x) => (FILTERS[v] || []).every((f) => { const want = wprefs(v).filter?.[f[0]]; return !want || filterVals(f, x).includes(want); });
+// `but`: leave that field out (what the other fields would let through).
+const passesFilters = (v, x, but) => (FILTERS[v] || []).every((f) => { const want = f[0] !== but && wprefs(v).filter?.[f[0]]; return !want || filterVals(f, x).includes(want); });
+// The rows the menus were last drawn from, per table.
+const filterRows = {};
+// After a field changed (`keep`): drop the other fields' picks that no row has any more with it,
+// so a fix version from one project doesn't stay on when you pick another project.
+function pruneFilters(v, keep) {
+  const on = wprefs(v).filter || {}, rows = filterRows[v] || [];
+  for (let again = true; again;) {
+    again = false;
+    for (const f of FILTERS[v] || []) {
+      if (f[0] === keep || !on[f[0]]) continue;
+      if (!rows.some((x) => passesFilters(v, x, f[0]) && filterVals(f, x).includes(on[f[0]]))) { delete on[f[0]]; again = true; }
+    }
+  }
+}
 function filterBar(v, rows) {
   const on = wprefs(v).filter || {};
+  filterRows[v] = rows;
   return (FILTERS[v] || []).map((f) => {
+    // Each menu offers what the other fields let through (a project's own fix versions), with counts.
     const counts = new Map();
-    for (const x of rows) for (const val of filterVals(f, x)) counts.set(val, (counts.get(val) || 0) + 1);
+    for (const x of rows) if (passesFilters(v, x, f[0])) for (const val of filterVals(f, x)) counts.set(val, (counts.get(val) || 0) + 1);
     if (!counts.size && !on[f[0]]) return '';
     const opts = [...counts].sort((a, b) => natural(a[0], b[0]));
     if (on[f[0]] && !counts.has(on[f[0]])) opts.push([on[f[0]], 0]);
@@ -378,7 +400,8 @@ document.addEventListener('change', (e) => {
   if (!s || !FILTERS[listView]) return;
   const p = wprefs(listView);
   p.filter = { ...(p.filter || {}), [s.dataset.qf]: s.value || undefined };
-  saveWcols(); renderList();
+  pruneFilters(listView, s.dataset.qf);
+  s.blur(); saveWcols(); renderList();
 });
 document.addEventListener('click', (e) => {
   if (!e.target.closest('[data-qf-clear]') || !FILTERS[listView]) return;
@@ -482,7 +505,7 @@ function tableTitle(it, rel) {
   const m = it.title.match(/^\[?([A-Z][A-Z0-9_]+-\d+)\]?[:\s-]+\s*(.+)$/);
   return m && rel.some((x) => x.issue === m[1]) ? m[2] : it.title;
 }
-function tableRow(it, i, rel, chips, acts, fresh) {
+function tableRow(it, i, rel, chips, acts, fresh, cls = '') {
   const [lt, tone] = it.label || [];
   const readCol = !!it.data?.own && !$('#list').classList.contains('no-r');
   const cell = {
@@ -498,7 +521,7 @@ function tableRow(it, i, rel, chips, acts, fresh) {
     u: `<span class="c c-u age">${esc(shortAgo(it.at))}</span>`,
     r: `<span class="c c-r">${ownCell(it.data?.own, it.url)}</span>`,
   };
-  return `<li class="r tbl${it.group === 'waiting' ? ' quiet' : ''}${it.k === selK ? ' sel' : ''}" data-i="${i}" tabindex="-1">
+  return `<li class="r tbl${it.group === 'waiting' ? ' quiet' : ''}${cls}${it.k === selK ? ' sel' : ''}" data-i="${i}" tabindex="-1">
     ${fresh ? '<span class="new-dot" title="New since you last looked" aria-label="New"></span>' : ''}<span class="st ${esc(it.glyph)}"></span>
     ${WORK_COLS[listView].map(([c]) => cell[c]).join('')}${acts}</li>`;
 }
@@ -557,23 +580,24 @@ const backFromGitHub = () => { if (readPending && !document.hidden && Date.now()
 window.addEventListener('focus', backFromGitHub);
 document.addEventListener('visibilitychange', backFromGitHub);
 
-function itemRow(it, i) {
+function itemRow(it, i, cls = '') {
   const [lt, tone] = it.label || [];
   const fresh = it.kind !== 'session' && isNew(it.k, it.stamp);
   // A merged row shows the live chats on any part of the task with their state; otherwise the
   // latest chat on the item, as a small ✦.
-  const chips = it.chats?.length ? it.chats.slice(0, 2).map((x) => chip(x, 'state')).join('')
-    : [it, ...(it.also || [])].map((x) => x.url && (cpLinks.links[itemKey(x.url)] || [])[0]).filter(Boolean).slice(0, 1).map((x) => chip(x, !WORK_COLS[listView])).join('');
+  const chips = it.chats?.length ? it.chats.slice(0, 2).map((x) => chip(x, 'state') + stageChip(x.id)).join('')
+    : it.kind === 'session' ? stageChip(it.sid)
+    : [it, ...(it.also || [])].map((x) => x.url && (cpLinks.links[itemKey(x.url)] || [])[0]).filter(Boolean).slice(0, 1).map((x) => chip(x, !WORK_COLS[listView]) + stageChip(x.id)).join('');
   const also = (it.also || []).map((x) => `${x.k}\t${x.stamp ?? ''}`).join('\n');
   const acts = it.kind === 'session' ? '' : `<span class="ra">${refFromUrl(it.url) ? `<button class="ask" data-ask="${esc(it.url)}" data-title="${esc(it.title)}" title="${AGENT} on this (A)" aria-label="${AGENT} on this">✦</button>` : ''}
     <button data-mute="${esc(it.k)}"${also ? ` data-also="${esc(also)}"` : ''} title="Snooze (H)" aria-label="Snooze">${MUTE_ICON}</button>
     <button data-done="${esc(it.k)}" data-stamp="${esc(it.stamp ?? '')}"${also ? ` data-also="${esc(also)}"` : ''} title="Done: hide until there's something new (E)" aria-label="Done">${DONE_ICON}</button></span>`;
   const rel = it.kind === 'session' ? [] : relatedItems(it, xrefAll);
-  if (WORK_COLS[listView]) return tableRow(it, i, rel, chips, acts, fresh);
+  if (WORK_COLS[listView]) return tableRow(it, i, rel, chips, acts, fresh, cls);
   // One related ticket or PR at most (it opens here); the rest is on the item's page.
   // On a merged row, every other part of the task, with where it stands.
   const xrefs = it.also?.length ? it.also.map((x) => xrefChip(x, true)).join('') : rel.slice(0, 1).map((x) => xrefChip(x, !it.pr)).join('');
-  return `<li class="r${it.group === 'waiting' ? ' quiet' : ''}${it.k === selK ? ' sel' : ''}" data-i="${i}" tabindex="-1">
+  return `<li class="r${it.group === 'waiting' ? ' quiet' : ''}${cls}${it.k === selK ? ' sel' : ''}" data-i="${i}" tabindex="-1">
     ${fresh ? '<span class="new-dot" title="New since you last looked" aria-label="New"></span>' : ''}<span class="st ${esc(it.glyph)}"></span>
     <span class="id"${refAttrs(it)}>${esc(it.ref || '')}</span>
     <span class="t"><a href="${esc(it.url || '#copilot')}"${it.url ? ' target="_blank" rel="noopener"' : ''}>${esc(it.title)}</a>${xrefs}${rowNext(it, rel)}${it.step ? `<span class="step">${esc(it.step)}</span>` : ''}</span>
@@ -591,7 +615,22 @@ function matchesQ(x, q) {
     d.type, d.priority, d.assignee, ...(d.fixVersions || []).map((v) => v.name), ...(d.pendingReviewers || []), ...(d.approvals || [])].filter(Boolean).join(' ').toLowerCase();
   return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
 }
+// How much a row in Needs you weighs, so the page can put first and make loudest what matters
+// most: 0 is stuck on you now (failing checks, changes asked for), 1 someone waits on you (a
+// review, a PR ready to merge or with feedback, a chat that needs your OK), 2 a reply, 3 can wait.
+function weight(it) {
+  const tone = (it.label || [])[1];
+  if (tone === 'red') return 0;
+  if (it.kind === 'session' || it.kind === 'review' || tone === 'amber' || tone === 'green') return 1;
+  return it.kind === 'mention' ? 2 : 3;
+}
+const byWeight = (list) => list.map((x, i) => [x, i]).sort((a, b) => weight(a[0]) - weight(b[0]) || a[1] - b[1]).map(([x]) => x);
+// A redraw while you have one of the list's menus open would close it under you (new data comes
+// in all the time), so it waits until you leave the menu.
+let listRedraw = false;
+$('#list').addEventListener('focusout', () => { if (listRedraw) { listRedraw = false; setTimeout(renderList); } });
 function renderList() {
+  if (document.activeElement?.matches?.('#list select')) { listRedraw = true; return; }
   const el = $('#list'), all = inboxItems(), q = (listQ[listView] || '').trim();
   const shown = all.filter((x) => !x.done && !x.snoozed && matchesQ(x, q));
   const live = WORK_COLS[listView] ? shown.filter((x) => passesFilters(listView, x)) : shown;
@@ -600,7 +639,7 @@ function renderList() {
   const by = (f) => live.filter(f);
   const sources = [['GitHub', state.github], ['Jira', state.jira], ['Jira mentions', state.jiraMentions],
     ...extraSources.filter((x) => x.area === 'work' && x.panel.zone === 'needs').map((x) => [x.panel.title, state[x.name]])];
-  // Which Settings page logs a source in again (Jira and its mentions share the acli login).
+  // Which Settings page logs a source in again (Jira and its mentions share the twg login).
   const loginPage = (n) => ({ GitHub: 'github', Jira: 'jira', 'Jira mentions': 'jira' }[n] || extraSources.find((x) => x.panel.title === n)?.name);
   const relogin = (n, s) => (s.needsLogin && loginPage(n) ? ` <a href="/settings#plugins/${esc(loginPage(n))}">Log in again in Settings</a>` : '');
   const errs = sources.filter(([, s]) => s?.error).map(([n, s]) => `<div class="err">${esc(n)}: ${esc(s.error)}${relogin(n, s)}</div>`).join('')
@@ -613,8 +652,8 @@ function renderList() {
     const { rows, loose } = mergeWork(live, sessionItems(), all);
     const of = (g) => rows.filter((x) => x.group === g);
     group(`${AGENT} now`, 's-working', [...loose.filter((x) => matchesQ(x, q)), ...of('copilot')], { hideEmpty: true });
-    group('Needs you', 'ment', of('needs'), { empty: loading ? null : 'Nothing needs you right now.' });
-    group('Your tickets', 'prog', of('tickets'), { hideEmpty: true });
+    group('Needs you', 'ment', byWeight(of('needs')), { empty: loading ? null : 'Nothing needs you right now.', weigh: true, top: true });
+    group('Your tickets', 'prog', of('tickets'), { hideEmpty: true, low: true });
     group('Waiting on others', 'wait', of('waiting'), { hideEmpty: true, fold: !showWaiting });
   } else if (listView === 'reviews') group('Reviews for you', 'rev', by((x) => x.kind === 'review'), { empty: 'No reviews waiting.' });
   else if (listView === 'prs') {
@@ -639,7 +678,7 @@ function renderList() {
   if (q && groups.every((g) => !g.items.length)) html += `<div class="empty">Nothing here matches “${esc(q)}”.</div>`;
   for (const g of groups) {
     if (!g.items.length && g.hideEmpty) continue;
-    const head = `<div class="gh"><span class="st ${g.glyph}" style="width:12px;height:12px"></span>${esc(g.title)} <span class="n">${g.items.length}</span>`;
+    const head = `<div class="gh${g.top ? ' top' : ''}"><span class="st ${g.glyph}" style="width:12px;height:12px"></span>${esc(g.title)} <span class="n">${g.items.length}</span>`;
     if (g.fold) {
       const peek = g.items.slice(0, 3).map((x) => `${x.ref}${x.step ? ` ${x.step}` : ''}`).join(' · ');
       html += `${head}<span class="more-l">· ${esc(peek)}</span><span class="spacer" style="flex:1"></span><button data-unfold>Show</button></div>`;
@@ -647,7 +686,11 @@ function renderList() {
     }
     html += `${head}${g.title === 'Waiting on others' && listView === 'inbox' ? '<span class="spacer" style="flex:1"></span><button data-unfold>Hide</button>' : ''}</div>`;
     if (WORK_COLS[listView]) g.items = sortRows(listView, g.items);
-    html += g.items.length ? `<ul class="list">${g.items.map((it) => itemRow(it, listItems.push(it) - 1)).join('')}</ul>`
+    // Weight shows too: the first row that's stuck on you or waited for leads, mentions are
+    // lighter, what can wait and your tickets are quieter still.
+    const lead = g.weigh && !WORK_COLS[listView] ? g.items.find((x) => weight(x) <= 1) : null;
+    const cls = (it) => (g.weigh ? ` w${weight(it)}${it === lead ? ' lead' : ''}` : g.low ? ' low' : '');
+    html += g.items.length ? `<ul class="list">${g.items.map((it) => itemRow(it, listItems.push(it) - 1, cls(it))).join('')}</ul>`
       : g.empty === null ? skeleton(3) : `<div class="empty">✓ ${esc(g.empty)}</div>`;
   }
   // What you put away: done (back when something new happens) and snoozed (back at a set time).
@@ -655,7 +698,7 @@ function renderList() {
   const done = all.filter((x) => x.done && scope(x)), later = all.filter((x) => x.snoozed && scope(x));
   if (done.length || later.length) {
     const label = [done.length && `${done.length} done`, later.length && `${later.length} snoozed`].filter(Boolean).join(', ');
-    const item = (m, note, btn) => `<li><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.ref)} · ${esc(m.title)}</a><span>${note}</span>${btn}</li>`;
+    const item = (m, note, btn) => `<li><a href="${esc(m.url)}" target="_blank" rel="noopener" data-xref="${esc(m.k)}">${esc(m.ref)} · ${esc(m.title)}</a><span>${note}</span>${btn}</li>`;
     html += `<div class="inbox-foot"><button class="muted-toggle" id="later-toggle">${showLater ? 'Hide' : 'Show'} ${label}</button>${showLater ? `<ul class="muted-list">${
       done.map((m) => item(m, 'done', `<button data-undone="${esc(m.k)}">Undo</button>`)).join('')}${
       later.map((m) => item(m, `until ${when(m.snoozed)}`, `<button data-unmute="${esc(m.k)}">Unsnooze</button>`)).join('')}</ul>` : ''}</div>`;

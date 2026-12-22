@@ -41,7 +41,7 @@ test('every view renders without page errors', { skip: !chromium && 'Playwright 
   const server = spawn(process.execPath, [fileURLToPath(new URL('../bin/clearsky.mjs', import.meta.url)), 'serve', '--port', String(port)], {
     stdio: 'ignore', env: { PATH: process.env.PATH, HOME: mkdtempSync(join(tmpdir(), 'clearsky-page-')), CLEARSKY_POLL_MINUTES: '0',
       GITHUB_TOKEN: 'x', GITHUB_API_URL: `http://127.0.0.1:${gh.address().port}`, GITHUB_ORGS: 'acme',
-      ACLI_BIN: fileURLToPath(new URL('./fake-acli.mjs', import.meta.url)), COPILOT_BIN: fileURLToPath(new URL('./fake-copilot.mjs', import.meta.url)) },
+      TWG_BIN: fileURLToPath(new URL('./fake-twg.mjs', import.meta.url)), COPILOT_BIN: fileURLToPath(new URL('./fake-copilot.mjs', import.meta.url)) },
   });
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); server.kill(); gh.close(); });

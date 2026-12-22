@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { parseManifest, parseSpec, addPlugin, removePlugin, listPlugins, loadPlugins, migrateBundled, readRegistry, fetchPlugin, readManifest, codeDir, BUNDLED, treeHash,
-  sourceKey, withRef, pinOf, ghCredential, remoteRefs, checkPlugin, updatePlugin, preparePlugin, reachChanges, versionOf, readCatalog, bundledDir } from '../lib/plugins.mjs';
+  sourceKey, withRef, pinOf, ghCredential, remoteRefs, checkPlugin, updatePlugin, preparePlugin, reachChanges, versionOf, readCatalog, bundledDir, PLUGIN_LENDS, offered } from '../lib/plugins.mjs';
 import { sandboxedSource, runPlugin, pluginSrtSettings, cleanEnv, srtWrap } from '../lib/plugin-sandbox.mjs';
 import { hook, asList } from '../lib/sources.mjs';
 
@@ -380,4 +380,12 @@ test('what a new version reaches that the old one didn\'t', () => {
   const c = reachChanges(was, parseManifest({ name: 'ww', hosts: ['a.example.com', 'b.example.com'], settings: { W_URL: { label: 'u' }, W_KEY: { label: 'k', secret: true } } }));
   assert.deepEqual([c.hosts, c.settings, c.wider], [['b.example.com'], ['W_KEY'], true]);
   assert.equal(reachChanges(was, parseManifest({ name: 'ww', hosts: ['a.example.com'], settings: { W_URL: {}, W_SITE: { label: 's' } } })).wider, false);
+});
+
+test('a plugin offers what Clearsky asks for by name; the last offer wins', () => {
+  assert.equal(offered('test-offer'), null);
+  PLUGIN_LENDS.offer('test-offer', () => 1);
+  PLUGIN_LENDS.offer('test-offer', () => 2);
+  PLUGIN_LENDS.offer('test-offer', 'not a function');
+  assert.equal(offered('test-offer')(), 2);
 });

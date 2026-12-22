@@ -3,6 +3,7 @@
 Written in Markdown next to the code. The `.html` files are rendered from them with `npm run docs`, and `npm test` fails when a rendered file is out of date.
 
 - [How Clearsky works](architecture.md): the parts, the sources, Now / Next, Copilot, and security.
+- [How chats are fenced](sandbox.md): the sandbox, the VM with its own Docker, and the one proxy everything goes out through.
 - [Where your tickets live](trackers.md): Jira, GitHub Issues or no tracker, and the `ticket` command chats use.
 - [The agent behind your chats](agents.md): GitHub Copilot CLI or Claude Code, and how modes, skills and the sandbox carry over.
 - [Team packs](team-pack.md): a team's shared setup, joined with one command.

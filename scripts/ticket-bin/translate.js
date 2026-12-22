@@ -1,12 +1,12 @@
 // `ticket …`: one command for chats and skills, whatever tracker you use (lib/tracker.mjs).
-// It only translates: the result is an acli or gh command, which then runs as usual, so in the
+// It only translates: the result is a twg or gh command, which then runs as usual, so in the
 // sandbox every change still goes through the same door and asks you the same way.
 
 const TICKET_USAGE = `ticket <verb> …   (your tracker: {{tracker}})
 
 ticket view <ref>                          read a ticket and its description
 ticket comment <ref> --body "…"            add a comment (--body-file <file> for longer text)
-ticket comment <ref> --edit <id>|last …    replace a comment's text (GitHub: last only)
+ticket comment <ref> --edit <id>|last …    replace a comment's text (Jira: id only; GitHub: last only)
 ticket move <ref> <status>                 change its status ("In Progress", "Done"; GitHub: open or closed)
 ticket new --title "…" [--body "…"]        create one (Jira: --project KEY [--type Task]; GitHub: [--repo owner/name])
 ticket mine                                your open tickets
@@ -56,25 +56,28 @@ function ticketArgv(tracker, argv = []) {
   if (tracker === 'jira') {
     const key = needsRef ? jiraKey(pos[0]) : null;
     if (needsRef && !key) return { error: `say which ticket, like ABC-123 (got ${pos[0] || 'nothing'})` };
-    const acli = (args) => ({ bin: 'acli', args: ['jira', 'workitem', ...args] });
-    if (verb === 'view') return acli(['view', key, '--fields', 'summary,status,assignee,reporter,priority,issuetype,description,labels,fixVersions', '--json']);
+    const twg = (args) => ({ bin: 'twg', args: ['jira', 'workitem', ...args] });
+    if (verb === 'view') return twg(['get', key, '--fields', 'summary,status,assignee,reporter,priority,issuetype,description,labels,fixVersions', ...(o.json ? ['-o', 'json'] : [])]);
     if (verb === 'comment') {
+      // twg names the ticket --issue-id here; in `comment update`, --id is the comment's id.
       const t = textArgs(o, '--body');
       if (!t.length) return { error: 'say what to write: --body "…" or --body-file <file>' };
-      if (o.edit === 'last') return acli(['comment', 'create', '--key', key, '--edit-last', ...t]);
-      if (o.edit != null) return /^\d+$/.test(o.edit) ? acli(['comment', 'update', '--key', key, '--id', o.edit, ...t]) : { error: `--edit takes a comment id or last (got ${o.edit})` };
-      return acli(['comment', 'create', '--key', key, ...t]);
+      if (o.edit === 'last') return { error: 'in Jira, --edit takes the comment\'s id (ticket view shows them)' };
+      if (o.edit != null) return /^\d+$/.test(o.edit) ? twg(['comment', 'update', '--id', o.edit, '--issue-id', key, ...t]) : { error: `--edit takes a comment id (got ${o.edit})` };
+      return twg(['comment', 'create', '--issue-id', key, ...t]);
     }
     if (verb === 'move') {
+      // Jira moves by transition, not by status: the ticket's moves are listed first, and the one
+      // that lands on the status is made (pickTransition).
       const status = pos.slice(1).join(' ').trim();
-      return status ? acli(['transition', '--key', key, '--status', status, '--yes']) : { error: 'say which status, like "In Progress"' };
+      return status ? { move: { key, status }, ...twg(['transition', '--id', key, '-o', 'json']) } : { error: 'say which status, like "In Progress"' };
     }
     if (verb === 'new') {
       if (!o.title) return { error: 'say what it is: --title "…"' };
       if (!o.project || !/^[A-Z][A-Z0-9_]+$/i.test(o.project)) return { error: 'say which Jira project: --project KEY' };
-      return acli(['create', '--project', o.project.toUpperCase(), '--type', o.type || 'Task', '--summary', o.title, ...textArgs(o, '--description')]);
+      return twg(['create', '--space', o.project.toUpperCase(), '--type', o.type || 'Task', '--summary', o.title, ...textArgs(o, '--description')]);
     }
-    return acli(['search', '--jql', 'assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC', '--fields', 'key,summary,status,priority', '--limit', '30', ...(o.json ? ['--json'] : [])]);
+    return twg(['query', '--jql', 'assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC', '--fields', 'key,summary,status,priority', '--limit', '30', ...(o.json ? ['-o', 'json'] : [])]);
   }
 
   if (tracker === 'github') {
@@ -105,4 +108,23 @@ function ticketArgv(tracker, argv = []) {
   return { error: `unknown tracker ${tracker}` };
 }
 
-module.exports = { ticketArgv, TICKET_USAGE };
+// From twg's list of a ticket's moves (its JSON output), the one to `status`: { id } or
+// { error } naming where it can go.
+function pickTransition(text, status) {
+  let j;
+  try { j = JSON.parse(String(text).slice(String(text).indexOf('{'))); } catch { try { j = JSON.parse(text); } catch { return { error: 'twg didn\'t list the moves as JSON' }; } }
+  const find = (v, d = 0) => {
+    if (Array.isArray(v)) return v;
+    if (!v || typeof v !== 'object' || d > 4) return null;
+    for (const k of ['transitions', 'data', 'items', 'values']) { const r = find(v[k], d + 1); if (r) return r; }
+    return null;
+  };
+  const name = (v) => (v && typeof v === 'object' ? v.name : v);
+  const list = (find(j) || []).filter((t) => t && t.id != null).map((t) => ({ id: String(t.id), name: String(t.name || ''), to: String(name(t.to) || name(t.toStatus) || name(t.status) || t.name || '') }));
+  const want = String(status).trim().toLowerCase();
+  const t = list.find((x) => x.to.toLowerCase() === want) || list.find((x) => x.name.toLowerCase() === want);
+  if (t) return { id: t.id };
+  return { error: `it can't move to "${status}" from where it is${list.length ? `; it can go to ${[...new Set(list.map((x) => x.to))].join(', ')}` : ''}` };
+}
+
+module.exports = { ticketArgv, pickTransition, TICKET_USAGE };

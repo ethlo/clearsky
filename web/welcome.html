@@ -51,7 +51,7 @@
 <body>
 <div class="wel">
   <h1>Welcome to Clearsky</h1>
-  <p>One page with what needs you at work. Three steps and you're in. It uses the logins of the tools you already have, so there are no tokens to make.</p>
+  <p>One screen with what needs you at work. Three steps and you're in. It uses the logins of the tools you already have, so there are no tokens to make.</p>
 
   <section class="step" id="s-try">
     <h2>Just looking?</h2>
@@ -69,11 +69,11 @@
     <h2><span class="n">2</span>Log in</h2>
     <label for="tracker" style="margin-top:0">Your tickets live in</label>
     <select id="tracker">
-      <option value="jira">Jira (through the Atlassian CLI)</option>
+      <option value="jira">Jira (through Atlassian's twg CLI)</option>
       <option value="github">GitHub Issues (through your GitHub login)</option>
       <option value="none">Nowhere: I don't use an issue tracker</option>
     </select>
-    <p id="login-intro">With the GitHub CLI and the Atlassian CLI, in your browser. Clearsky keeps no passwords.</p>
+    <p id="login-intro">With the GitHub CLI and Atlassian's twg CLI, in your browser. Clearsky keeps no passwords.</p>
     <div class="wrow"><button type="button" id="gh-login">Log in to GitHub</button><span class="msg" id="gh-msg"></span></div>
     <div class="wrow" id="jira-row"><button type="button" id="jira-login">Log in to Atlassian (Jira)</button><span class="msg" id="jira-msg"></span></div>
   </section>
@@ -115,13 +115,13 @@ function drawChecks(d) {
     return `<div class="chk ${cls}"><span class="m">${c.ok ? '✓' : c.need === 'required' ? '✗' : '·'}</span><span>${esc(c.label)} <small>· ${esc(c.detail)}${c.ok || c.need === 'required' ? '' : ` · ${esc(c.need)}`}</small></span>${fix}</div>`;
   }).join('');
   $('#ready').textContent = d.ready ? 'Everything Clearsky needs is here.' : 'Something required (✗) is missing.';
-  const gh = d.checks.find((c) => c.id === 'gh'), acli = d.checks.find((c) => c.id === 'acli');
+  const gh = d.checks.find((c) => c.id === 'gh'), twg = d.checks.find((c) => c.id === 'twg');
   $('#gh-login').textContent = gh?.ok ? 'Log in to GitHub again' : 'Log in to GitHub';
   $('#gh-login').disabled = /not installed/.test(gh?.detail || '');
   $('#gh-msg').textContent = gh?.ok ? gh.detail : '';
-  $('#jira-login').textContent = acli?.ok ? 'Log in to Atlassian again' : 'Log in to Atlassian (Jira)';
-  $('#jira-login').disabled = /not installed/.test(acli?.detail || '');
-  $('#jira-msg').textContent = acli?.ok ? acli.detail : '';
+  $('#jira-login').textContent = twg?.ok ? 'Log in to Atlassian again' : 'Log in to Atlassian (Jira)';
+  $('#jira-login').disabled = /not installed/.test(twg?.detail || '');
+  $('#jira-msg').textContent = twg?.ok ? twg.detail : '';
   // Organizations: the ones gh knows you're in, ticked as saved (or all, the first time).
   const saved = (d.values.GITHUB_ORGS || '').split(',').map((x) => x.trim()).filter(Boolean);
   const orgs = d.suggestions.orgs || [];
@@ -140,7 +140,7 @@ function drawTracker() {
   const jira = $('#tracker').value === 'jira';
   $('#jira-row').hidden = !jira;
   $('#jira-site').hidden = !jira;
-  $('#login-intro').textContent = jira ? 'With the GitHub CLI and the Atlassian CLI, in your browser. Clearsky keeps no passwords.' : 'With the GitHub CLI, in your browser. Clearsky keeps no passwords.';
+  $('#login-intro').textContent = jira ? 'With the GitHub CLI and Atlassian's twg CLI, in your browser. Clearsky keeps no passwords.' : 'With the GitHub CLI, in your browser. Clearsky keeps no passwords.';
 }
 $('#tracker').onchange = drawTracker;
 async function check() {

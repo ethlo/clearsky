@@ -98,7 +98,9 @@ $('#side-cp').addEventListener('click', (e) => {
     return;
   }
   openChat(true, true);
-  if (t.dataset.tab !== chat.session || !chat.turns) openSession(t.dataset.tab, t.dataset.cwd);
+  // The chat on screen asking for your OK while it isn't working (a card that came after its turn): open it again to show the card.
+  const asks = !chat.stop && t.querySelector('.live.s-needs-you');
+  if (t.dataset.tab !== chat.session || !chat.turns || asks) openSession(t.dataset.tab, t.dataset.cwd);
 });
 $('#cp-hist-side').onclick = () => openHistory();
 $('#cp-new-side').onclick = () => { newChat(); openChat(true, true); $('#chat-text').focus(); };
@@ -113,6 +115,8 @@ document.addEventListener('keydown', (e) => {
 });
 // While the panel is open, keep the dots fresh.
 setInterval(() => { if (!$('#chat').hidden && !document.hidden) loadLinks(); }, 10_000);
+// Back to this window: what the open chat did meanwhile shows now, not at the next tick.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#chat').hidden) loadLinks(); });
 
 // The header under the title: what this chat is about, where it runs and where it's at.
 function itemIndex() {
@@ -317,7 +321,7 @@ async function drawVm() {
         ${c.ports ? `<small>${esc(c.ports.replace(/0\.0\.0\.0:|\[::\]:/g, '').split(', ').filter((x, i, a) => a.indexOf(x) === i).join(', '))}</small>` : ''}</div>`).join('')
     : `<div class="vm-empty">${on ? 'No containers yet' : qd ? 'Starts when it\'s this chat\'s turn' : 'Starts on the next vm command'}</div>`;
   const box = `<div class="vm-box"><div class="vm-box-h">${icon('source', 13)} ${v.vcpus} vCPUs · ${sys}${v.diskBytes ? ` · disk ${gb(v.diskBytes / 1048576)}` : ''}</div>
-    <div class="vm-lbl">Docker</div>${ctrs}</div>`;
+    <div class="vm-lbl">Docker</div>${ctrs}${vmPortsHtml(id, v)}</div>`;
   // The hosts it can reach, grouped by what they're for.
   const GROUPS = [['Docker', /docker/], ['Maven', /maven|gradle|jfrog|sonatype/], ['GitHub', /github/], ['Ubuntu', /ubuntu/]];
   const groups = new Map();
@@ -345,13 +349,26 @@ function autoMsg(text) {
   const nl = body.indexOf('\n');
   const head = nl < 0 ? body : body.slice(0, nl), rest = nl < 0 ? '' : body.slice(nl + 1).replace(/^The last lines of its output:\n```\n?|\n?```(?=\nAll of it)/g, '');
   const kind = /^Background job/.test(head) ? (/ finished: exit 0/.test(head) ? 'ok' : 'bad') : 'nudge';
-  return addMsg(`auto a-${kind}`, `<span class="auto-who">${icon(kind === 'nudge' ? 'refresh' : 'source', 12)} Clearsky</span>${esc(head).replace(/`([^`]+)`/g, '<code>$1</code>')}${rest.trim() ? `<details><summary>Output</summary><pre>${esc(rest.trim())}</pre></details>` : ''}`);
+  // A job's command in a short line too; the whole of it heads the fold.
+  const cmds = [];
+  const said = head.split(/`([^`]+)`/).map((x, n) => { if (!(n % 2)) return esc(x); const short = stepLine(x); if (short !== x) cmds.push(x); return `<code>${esc(short)}</code>`; }).join('');
+  const fold = [...cmds, rest.trim()].filter(Boolean).join('\n\n');
+  return addMsg(`auto a-${kind}`, `<span class="auto-who">${icon(kind === 'nudge' ? 'refresh' : 'source', 12)} Clearsky</span>${said}${fold ? `<details><summary>Output</summary><pre>${esc(fold)}</pre></details>` : ''}`);
 }
 // A chat Clearsky woke (a job ended, a nudge) while you look at it: follow that turn here.
+// A turn that started and ended between two looks: the chat is read again, so its answer shows.
+// A turn shown here to its end counts as seen (sawTurn).
+const sawTurn = (id, n) => { if (n != null && id === chat.session) chat.turnSeen = { id, n }; };
 function followAutoTurn() {
-  if (!chat.turns || chat.stop || chat.following || $('#chat').hidden) return;
-  const me = (cpLinks.live || []).find((x) => x.id === chat.session);
-  if (!me?.here || (me.status !== 'working' && me.status !== 'needs-you')) return;
+  const me = chat.turns ? (cpLinks.live || []).find((x) => x.id === chat.session) : null;
+  if (!me?.here) return;
+  const seen = chat.turnSeen?.id === chat.session ? chat.turnSeen.n : null;
+  chat.turnSeen = { id: chat.session, n: me.turnNo };
+  if (chat.stop || chat.following || $('#chat').hidden) return;
+  if (me.status !== 'working' && me.status !== 'needs-you') {
+    if (seen != null && me.turnNo > seen) openSession(chat.session, chat.cwd);
+    return;
+  }
   chat.following = true;
   // The chat is on screen already: follow the new turn below it (it replays what it said so far),
   // rather than reading the whole chat again first. That read starts a second agent on a busy
@@ -418,6 +435,8 @@ async function attachFiles(list) {
   for (const file of [...list].slice(0, Math.max(0, 10 - chat.files.filter((x) => !x.pointed).length))) {
     const f = { name: file.name, size: file.size, path: null, thumb: IMAGE_TYPES.includes(file.type) ? URL.createObjectURL(file) : null };
     if (file.size > 25 * 1024 * 1024) { $('#chat-sub').textContent = `${file.name} is over 25 MB`; continue; }
+    let uploaded;
+    f.ready = new Promise((r) => { uploaded = r; });
     chat.files.push(f); drawRefs();
     try {
       const r = await fetchWithToken(`/api/copilot/attach?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' } });
@@ -425,6 +444,7 @@ async function attachFiles(list) {
       if (!r.ok) throw new Error(d.error || r.statusText);
       f.path = d.path;
     } catch (e) { chat.files = chat.files.filter((x) => x !== f); $('#chat-sub').textContent = `Couldn't attach ${file.name}: ${e.message}`; }
+    uploaded();
     drawRefs();
   }
 }
@@ -610,12 +630,14 @@ function chatSub() {
   drawChanges();
   drawMap();
   drawOutputs();
+  drawStage();
   if (!$('#chat-title input')) $('#chat-title').textContent = chat.title || (chat.turns ? `${agentNow()} session` : 'New chat');
   const i = chat.info;
   // The header keeps to the title; mode and turns are in the composer and under This chat.
   const sub = $('#chat-sub');
   if (i && !i.available) sub.textContent = 'Copilot CLI not found';
   else if (chat.stale?.shown) sub.innerHTML = staleNote(chat.stale);
+  else if (chat.nextKind === 'task' && !chat.turns) sub.textContent = 'New task: it goes into the review loop and onto the Tasks board.';
   else sub.textContent = '';
   const hint = i?.permissionHints?.[$('#cp-perm').value];
   $('#cp-perm').title = hint ? `What ${agentNow()} may do without asking: ${hint}` : `What ${agentNow()} may do without asking`;
@@ -726,9 +748,9 @@ function mdInline(text) {
   // load, are a link.
   t = t.replace(/!\[([^\]\n]*)\]\(<?([^\s)>]+)>?(?:\s+"[^"]*")?\)/g, (m, alt, src) => hold(/^https?:\/\//.test(src) ? `<a href="${esc(src)}" target="_blank" rel="noopener">${esc(alt || src)}</a>`
     : mdDoc && !/^[a-z]+:/i.test(src) ? `<img class="md-img" alt="${esc(alt)}" src="${esc(fileSrc(docPath(mdDoc.dir, src)))}">` : esc(alt)));
-  t = t.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, label, url) => hold(`<a href="${esc(url)}" target="_blank" rel="noopener">${linkify(label, jiraBaseGuess())}</a>`));
+  t = t.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, label, url) => hold(`<a href="${esc(url)}" target="_blank" rel="noopener"${refData(url)}>${linkify(label, jiraBaseGuess())}</a>`));
   t = t.replace(/\[([^\]\n]+)\]\(<?([^\s)>:]+)>?\)/g, (m, label, target) => hold(mdLink(linkify(label, jiraBaseGuess()), target)));
-  t = t.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (m, pre, url) => pre + hold(`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>`));
+  t = t.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (m, pre, url) => pre + hold(`<a href="${esc(url)}" target="_blank" rel="noopener"${refData(url)}>${esc(url)}</a>`));
   // Emphasis as markers before escaping, so the tags linkify writes are never touched.
   t = t.replace(/\*\*([^*\n]+)\*\*/g, '\u0002b$1\u0003b').replace(/__([^_\n]+)__/g, '\u0002b$1\u0003b')
     .replace(/(^|[^\w*])\*(?!\s)([^*\n]+?)\*(?!\w)/g, '$1\u0002i$2\u0003i').replace(/(^|[^\w])_(?!\s)([^_\n]+?)_(?!\w)/g, '$1\u0002i$2\u0003i')
@@ -987,9 +1009,22 @@ function detach() {
   chat.view = (chat.view || 0) + 1;
   chat.stop?.();
   chat.stop = chat.halt = null;
+  sendWhenFree(chat.queued);
   chat.queued = [];
   sendLabel();
   setStale(null);
+}
+
+// Messages still waiting for the turn when you leave the chat: they said "Sends when … is done",
+// so they go to the server, which holds each until the chat is free and then sends it (the
+// chat's turns run one at a time there). Before, leaving the chat dropped them without a word.
+function sendWhenFree(queued) {
+  for (const q of queued) {
+    const { attachments, files } = fileParts(q.files || []);
+    fetchWithToken('/api/copilot', { method: 'POST', body: JSON.stringify({ ...messageBody(q.text, { attachments, files }), resume: true }) })
+      .then(async (res) => { if (res.body) for (const r = res.body.getReader(); !(await r.read()).done;); })
+      .catch(() => {});
+  }
 }
 
 // A chat drawn from the copy the page kept, while the server checks it for newer messages: the
@@ -1016,6 +1051,7 @@ function staleNote(s) {
 }
 
 function newChat() {
+  chat.nextKind = null;
   detach();
   cpWide(false);
   chat.session = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -1064,7 +1100,8 @@ function drawAgent() {
     sel.title = started ? `This chat runs in ${(i.agents || []).find((a) => a.name === chat.agent)?.label || chat.agent}` : 'The agent for this chat (Auto: Settings → Agent decides by its folder and repo)';
   }
   const a = agentShown();
-  $('#cp-models').innerHTML = (a.models || i.models || []).map((m) => `<option value="${esc(m)}">`).join('');
+  // [{ id, name }] as the agent lists them (Settings → Agent → Model).
+  $('#cp-models').innerHTML = (a.models || i.models || []).map((m) => `<option value="${esc(m.id)}"${m.name !== m.id ? ` label="${esc(m.name)}"` : ''}>`).join('');
   $('#cp-effort').innerHTML = `<option value="">Balanced</option>${(a.efforts || []).map((e) => `<option>${esc(e)}</option>`).join('')}`;
   $('#cp-effort').value = cpPrefs.effort || '';
   // Claude Code has no effort picker here.
@@ -1107,6 +1144,16 @@ function planCard(g, running) {
 }
 // When each line happened (local time), and how long a step took.
 const clock = (ms) => (ms ? new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '');
+// A step's name in one line of at most STEP_LINE characters: its first line, without a leading
+// `cd <folder> &&` (the folder is the chat's), cut short with "…".
+const STEP_LINE = 90;
+function stepLine(title) {
+  const lines = String(title).trim().split('\n');
+  let t = lines[0].replace(/^cd\s+("[^"]*"|'[^']*'|\S+)\s*&&\s*/, '').trim() || lines[0].trim();
+  if (t.length > STEP_LINE) t = `${t.slice(0, STEP_LINE - 1).trimEnd()}…`;
+  else if (lines.length > 1) t += ' …';
+  return t;
+}
 const took = (a, b) => { const s = Math.round((b - a) / 1000); return s < 1 ? '' : s < 90 ? `${s}s` : `${Math.round(s / 60)} min`; };
 const stamp = (ms) => (ms ? `<time class="at" datetime="${new Date(ms).toISOString()}">${clock(ms)}</time>` : '');
 const sinceNow = (ms) => { const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`; };
@@ -1124,23 +1171,35 @@ function renderAnswer(segs, running = false) {
   // A chat picked up again after a restart: Copilot marks the steps that were running then as
   // failed and warns. That's routine (it checks and reruns them), so it reads as a note.
   const resumed = segs.some((g) => g.type === 'text' && RESUME_WARN.test(g.text));
-  return segs.map((g) => {
+  return segs.map((g, i) => {
     if (g.type === 'text' && RESUME_WARN.test(g.text)) {
       const n = Number(g.text.match(RESUME_WARN)[1]) || 1;
       return `<div class="tool s-resumed"><span>${icon('refresh', 13)}</span>Picked up after an interruption: ${n === 1 ? 'a step that was running didn’t finish' : `${n} steps that were running didn’t finish`}, so ${agentNow()} checks and runs ${n === 1 ? 'it' : 'them'} again.</div>${md(g.text.replace(RESUME_WARN_ALL, '').trim())}`;
     }
     if (g.type === 'text') return md(g.text);
+    // Its thinking, folded (as a terminal shows it dimmed); a picture it answered with.
+    // (Thinking with no words in it, which some agents send between steps, isn't shown at all.)
+    if (g.type === 'thought') return g.text?.trim() ? `<details class="thought" data-fold="${i}"${g.open ? ' open' : ''}><summary>Thinking</summary>${md(g.text)}</details>` : '';
+    if (g.type === 'image') return `<img class="ans-img" alt="A picture from ${esc(agentNow())}" src="data:${esc(g.mime)};base64,${esc(g.data)}">`;
     if (g.type === 'plan') return planCard(g, running);
     if (g.type === 'tool' && resumed && g.status === 'failed' && (!g.title || g.title === 'Tool')) return '';
     if (g.type === 'tool') {
       // A finished step is a quiet check; only failed, stopped or running ones say so in words.
       const done = g.status === 'completed';
       const said = [done ? '' : (g.status || '').replace('_', ' '), g.end && g.start ? took(g.start, g.end) : ''].filter(Boolean).join(' · ');
-      return `<div class="tool s-${esc(g.status || 'pending')}">${stamp(g.start || g.at)}<span>${icon('tool', 13)}</span>${esc(g.title || 'Tool')}<i>${done ? '<b>✓</b>' : ''}${esc(said)}</i></div>`;
+      // One short line: an agent that names a step by its whole command (a script, a heredoc)
+      // gets its first line, cut short; the whole of it is in the fold.
+      const title = g.title || 'Tool', short = stepLine(title);
+      const row = `${stamp(g.start || g.at)}<span>${icon('tool', 13)}</span><span class="tool-t">${esc(short)}</span><i>${done ? '<b>✓</b>' : ''}${esc(said)}</i>`;
+      // What the step ran and what it gave back, a click away (the title alone hid both).
+      const full = g.input && g.input !== title ? g.input : short !== title ? title : '';
+      const input = full ? `<code class="tool-in">${esc(full)}</code>` : '';
+      if (!input && !g.output) return `<div class="tool s-${esc(g.status || 'pending')}">${row}</div>`;
+      return `<details class="tool-d" data-fold="${i}"${g.open ? ' open' : ''}><summary class="tool s-${esc(g.status || 'pending')}">${row}</summary>${input}${g.output ? `<pre class="tool-out">${esc(g.output)}</pre>` : ''}</details>`;
     }
     if (g.type === 'permission') {
       const missing = permMissing(g);
-      return `<div class="perm"><div class="perm-t">${stamp(g.at)}${esc(g.title)}</div>${g.detail ? `<code>${esc(g.detail)}</code>` : ''}${g.note ? `<div class="perm-n">${esc(g.note)}</div>` : ''}
+      return `<div class="perm"><div class="perm-t">${stamp(g.at)}${esc(g.title)}</div>${g.detail ? `<code>${esc(g.detail)}</code>` : ''}${g.note ? `<div class="perm-n"${g.help ? ` title="${esc(g.help)}"` : ''}>${esc(g.note)}${g.help ? ' <span class="perm-i">ⓘ</span>' : ''}</div>` : ''}
         ${g.advice ? `<div class="perm-a a-${g.advice.level === 'fine' ? 'fine' : 'check'}" title="Clearsky's advice, from GitHub's and Jira's facts (not from PR or ticket text). You decide.">${esc(g.advice.text)}</div>` : ''}
         ${g.fields && !g.answered ? permFields(g) : ''}
         <div class="perm-b">${g.answered ? `<span class="perm-done">${esc(g.answered)}</span>`
@@ -1192,6 +1251,27 @@ function keepHistory(h) {
   while (histCache.size > HIST_KEEP) histCache.delete(histCache.keys().next().value);
   drawTabs();
 }
+// One of your messages from the chat's history. The pictures you attached show as pictures again
+// (the message names them on its "Files I attached:" line), not only as a path.
+const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
+function myMessage(text) {
+  const m = String(text).match(/\n*Files I attached: ([^\n]+)\s*$/);
+  const pics = m ? m[1].split(', ').map((x) => x.trim()).filter((x) => x.startsWith('/') && PICTURE.test(x)) : [];
+  if (!pics.length) return esc(text);
+  const imgs = pics.map((p) => `<img src="${esc(fileSrc(p))}" alt="${esc(p.split('/').pop())}" title="${esc(p.split('/').pop())}">`).join('');
+  return `<span class="imgs-sent">${imgs}</span>${esc(text)}`;
+}
+// Questions a chat that isn't working still has open (a host card for its VM's app, asked after
+// its turn ended): no turn brings them, so they're drawn from what the server says when the chat
+// opens. Answering works as for any card.
+function showOpenCards(cards = []) {
+  $('#chat-log').querySelector('.msg.open-cards')?.remove();
+  if (!cards.length) return;
+  const segs = cards.map((c) => ({ ...c }));
+  const el = addMsg('cp', renderAnswer(segs, false));
+  el.segs = segs;
+  el.classList.add('open-cards');
+}
 // Draw a chat's conversation (what openSession fetched, or what it had already).
 function showSession(h) {
   chat.session = h.id; chat.cwd = h.cwd; chat.home = h.home; chat.turns = h.messages.filter((m) => m.role === 'me').length || 1;
@@ -1207,7 +1287,7 @@ function showSession(h) {
     const el = document.createElement('div');
     if (m.role === 'me') {
       if (isAuto(m.text)) { log.append(frag); autoMsg(m.text); continue; } // in order: autoMsg adds to the log itself
-      el.className = 'msg me'; el.innerHTML = esc(m.text);
+      el.className = 'msg me'; el.innerHTML = myMessage(m.text);
     } else { el.className = 'msg cp'; el.innerHTML = renderAnswer(m.segs); el.segs = m.segs; }
     frag.append(el);
   }
@@ -1262,6 +1342,7 @@ async function openSession(id, cwd) {
     }
     else if (h.same) chat.title = fresh.title || chat.title;
     if (fresh.busy && !chat.stop) attachLive(fresh.id);
+    else if (!fresh.busy && !chat.stop) showOpenCards(h.cards);
   } catch (e) {
     if (chat.view !== view) return;
     if (fits) { setStale({ at: had.seenAt, failed: true }); return; } // still showing what it had
@@ -1352,6 +1433,7 @@ function drawRefs() {
     el.innerHTML = `<span title="${esc(r.title || '')}">${esc(refLabel(r))}${r.title ? ` ${esc(r.title)}` : ''}</span><button type="button" data-unref="${i}" aria-label="Remove">✕</button>`;
     $('#cp-refs').append(el);
   }
+  sendLabel(); // a picture in the box makes the button Send (or Queue), not Stop
 }
 function addRef(r) {
   if (!r || chat.refs.some((x) => refLabel(x) === refLabel(r) && x.repo === r.repo) || chat.refs.length >= 8) return;
@@ -1423,19 +1505,35 @@ function openRefPick() {
   input.focus();
 }
 
+// The files of a message: uploaded ones go as attachments, the ones you pointed at with @ by path.
+const fileParts = (list) => ({ attachments: list.filter((f) => !f.pointed).map((f) => f.path), files: list.filter((f) => f.pointed).map((f) => f.path) });
+// What a message to the chat on screen sends to the server.
+function messageBody(text, { newTask, attachments = [], files = [], refs = [] } = {}) {
+  return { message: newTask ? text : skillPrompt(text), newTask, attachments, files, session: chat.session, resume: chat.turns > 0, cwd: chat.cwd, refs,
+    model: cpPrefs.model, effort: cpPrefs.effort, permission: $('#cp-perm').value, agent: chat.agent ? undefined : $('#cp-agent').value || undefined };
+}
+
 async function send(text, extra = {}) {
-  if (!text.trim() || chat.stop) return;
-  if (chat.files.some((f) => !f.path)) { $('#chat-sub').textContent = 'Still uploading your files…'; return; }
+  // A message that waited (queued) brings the files it was sent with; otherwise the ones in the box.
+  const picked = extra.files || chat.files;
+  // A picture or file on its own is a message too: nothing has to be typed with it.
+  if ((!text.trim() && !picked.length) || chat.stop) return;
+  // A chat started with New task on the board is a task from its first message.
+  const asKind = !chat.turns ? chat.nextKind : null;
+  chat.nextKind = null;
+  const firstLine = (text.trim().split('\n')[0] || picked.map((f) => f.name).join(', ')).slice(0, 120);
+  // Still uploading (the submit waits for that; this is the last guard): the text goes back in the
+  // box rather than being lost.
+  if (picked.some((f) => !f.path)) { const box = $('#chat-text'); if (!box.value.trim()) box.value = text; $('#chat-sub').textContent = 'Still uploading your files: send again in a moment.'; return; }
   const refs = chat.refs.map(({ kind, key, repo, number }) => ({ kind, key, repo, number }));
-  const attachments = chat.files.filter((f) => !f.pointed).map((f) => f.path);
-  const files = chat.files.filter((f) => f.pointed).map((f) => f.path);
-  const sentFiles = chat.files.filter((f) => !f.thumb).map((f) => f.name);
-  const sentImages = chat.files.filter((f) => f.thumb).map((f) => `<img src="${esc(f.thumb)}" alt="${esc(f.name)}" title="${esc(f.name)}">`).join('');
+  const { attachments, files } = fileParts(picked);
+  const sentFiles = picked.filter((f) => !f.thumb).map((f) => f.name);
+  const sentImages = picked.filter((f) => f.thumb).map((f) => `<img src="${esc(f.thumb)}" alt="${esc(f.name)}" title="${esc(f.name)}">`).join('');
   addMsg('me', `${refs.length ? `<span class="refs-sent">${icon('clip', 13)} ${chat.refs.map((r) => esc(refLabel(r))).join(', ')}</span>` : ''}${sentFiles.length ? `<span class="refs-sent">${icon('clip', 13)} ${sentFiles.map(esc).join(', ')}</span>` : ''}${sentImages ? `<span class="imgs-sent">${sentImages}</span>` : ''}${esc(text)}`);
   chat.refs = [];
-  chat.files = [];
+  if (!extra.files) chat.files = [];
   chat.items = [...new Set([...chat.items, ...refs.map(refKeyOf)])];
-  if (!chat.turns && !chat.title) chat.title = text.trim().split('\n')[0].slice(0, 120);
+  if (!chat.turns && !chat.title) chat.title = firstLine;
   drawRefs();
   const out = addMsg('cp', '<span class="typing">Thinking</span>');
   const segs = [];
@@ -1444,25 +1542,27 @@ async function send(text, extra = {}) {
   const apply = (e) => {
     const last = segs.at(-1);
     e.at ||= Date.now(); segs.moved = e.at;
-    if (e.type === 'text') { if (last?.type === 'text') last.text += e.text; else segs.push({ type: 'text', text: e.text, at: e.at }); }
+    if (e.type === 'text' || e.type === 'thought') { if (last?.type === e.type) last.text += e.text; else segs.push({ type: e.type, text: e.text, at: e.at }); }
+    else if (e.type === 'image') segs.push(e);
     else if (e.type === 'tool') toolEvent(segs, e);
     else if (e.type === 'plan') planEvent(segs, e);
     else if (e.type === 'permission' || e.type === 'error') segs.push(e);
     // Answered in another chat (a GitHub change asks in every sandboxed chat that's working).
     else if (e.type === 'permission-done') { const g = segs.find((x) => x.type === 'permission' && x.id === e.id); if (g && !g.answered) g.answered = e.expired ? e.note || 'Not answered before the turn ended' : 'Answered'; }
     else if (e.type === 'agent') { if (here()) { chat.agent = e.name; drawAgent(); } }
-    else if (e.type === 'session') { if (here()) { chat.session = e.id; rememberChat(); } rememberMode(e.id, mine.mode); mine.id = e.id; remember(e.id, chat.cwd, mine.title); if (extra.taskKey) markTask(extra.taskKey, { where: 'new', id: e.id }); drawTabs(); }
+    else if (e.type === 'session') { if (asKind) post('/api/copilot/kind', { chat: e.id, kind: asKind }).then(loadLinks).catch(() => {}); if (here()) { chat.session = e.id; rememberChat(); } rememberMode(e.id, mine.mode); mine.id = e.id; remember(e.id, chat.cwd, mine.title); if (extra.taskKey) markTask(extra.taskKey, { where: 'new', id: e.id }); drawTabs(); }
     else if (e.type === 'commands' && chat.info) chat.info.commands = e.commands;
     // A new chat about a PR or ticket is named after it, not after the skill or first words.
     else if (e.type === 'title') { mine.title = e.title; if (here()) { chat.title = e.title; drawCtx(); } }
     else if (e.type === 'cwd') { if (here()) { chat.cwd = e.cwd; drawCtx(); } segs.push({ type: 'note', text: `Working in ${e.cwd}`, at: e.at }); }
     else if (e.type === 'note') { segs.push({ type: 'note', text: e.text, at: e.at }); if (/^(GitHub|Jira):/.test(e.text)) setTimeout(drawChanges, 300); }
     if (e.type === 'done' || e.type === 'error') { ended = true; setTimeout(drawOutputs, 500); }
+    if (e.type === 'done') sawTurn(mine.id || chat.session, e.turnNo);
   };
   let ended = false;
   const ctrl = new AbortController();
   // This turn's chat; a new one gets Copilot's own id once it starts.
-  const mine = { id: chat.session, title: chat.turns ? null : text.trim().split('\n')[0].slice(0, 120), mode: pickerMode() };
+  const mine = { id: chat.session, title: chat.turns ? null : firstLine, mode: pickerMode() };
   rememberMode(chat.session, mine.mode);
   const view = chat.view;
   const here = () => chat.session === mine.id && chat.view === view;
@@ -1474,7 +1574,7 @@ async function send(text, extra = {}) {
   drawCtx();
   try {
     const res = await fetchWithToken('/api/copilot', { method: 'POST', signal: ctrl.signal,
-      body: JSON.stringify({ message: extra.newTask ? text : skillPrompt(text), newTask: extra.newTask, attachments, files, session: chat.session, resume: chat.turns > 0, cwd: chat.cwd, refs, model: cpPrefs.model, effort: cpPrefs.effort, permission: $('#cp-perm').value, agent: chat.agent ? undefined : $('#cp-agent').value || undefined }) });
+      body: JSON.stringify(messageBody(text, { newTask: extra.newTask, attachments, files, refs })) });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
     const reader = res.body.getReader(), dec = new TextDecoder();
     let buf = '';
@@ -1546,13 +1646,14 @@ async function attachLive(id) {
         let e; try { e = JSON.parse(l); } catch { continue; }
         const last = segs.at(-1);
         e.at ||= Date.now(); segs.moved = e.at;
-        if (e.type === 'text') { if (last?.type === 'text') last.text += e.text; else segs.push({ type: 'text', text: e.text, at: e.at }); }
+        if (e.type === 'text' || e.type === 'thought') { if (last?.type === e.type) last.text += e.text; else segs.push({ type: e.type, text: e.text, at: e.at }); }
+        else if (e.type === 'image') segs.push(e);
         else if (e.type === 'tool') toolEvent(segs, e);
         else if (e.type === 'plan') planEvent(segs, e);
         else if (e.type === 'permission' || e.type === 'error') segs.push(e);
         else if (e.type === 'permission-done') { const g = segs.find((x) => x.type === 'permission' && x.id === e.id); if (g && !g.answered) g.answered = e.expired ? e.note || 'Not answered before the turn ended' : 'Answered'; }
         else if (e.type === 'note') { segs.push({ type: 'note', text: e.text, at: e.at }); if (/^(GitHub|Jira):/.test(e.text)) setTimeout(drawChanges, 300); }
-        else if (e.type === 'done') done = true;
+        else if (e.type === 'done') { done = true; sawTurn(id, e.turnNo); }
       }
       draw();
     }
@@ -1567,6 +1668,12 @@ async function attachLive(id) {
   if (sendQueued()) return;
   if (done) openSession(id, chat.cwd); else chatSub();
 }
+
+// A step or thinking you unfolded stays unfolded while the answer is drawn again (each update redraws it).
+$('#chat-log').addEventListener('toggle', (e) => {
+  const d = e.target, seg = d.dataset?.fold != null && d.closest('.msg')?.segs?.[Number(d.dataset.fold)];
+  if (seg) seg.open = d.open;
+}, true);
 
 // Approve or deny a step Copilot asked about (Ask mode).
 $('#chat-log').addEventListener('click', async (e) => {
@@ -1644,23 +1751,44 @@ document.addEventListener('mousedown', (e) => { if (!e.target.closest('.ref-pick
 for (const id of ['#cp-model', '#cp-effort', '#cp-perm']) $(id).addEventListener('change', saveCp);
 // A new chat's agent: kept for the next new chat too, and its models and efforts shown.
 $('#cp-agent').addEventListener('change', () => { $('#cp-agent').dataset.pick = $('#cp-agent').value; drawAgent(); });
-$('#chat-form').onsubmit = (e) => {
+$('#chat-form').onsubmit = async (e) => {
   e.preventDefault();
   autoFixLast($('#chat-text'));
   const t = $('#chat-text').value;
   // While Copilot works, a message waits for the turn to end; an empty box means Stop.
-  if (chat.stop && !t.trim()) return chat.halt ? chat.halt() : chat.stop();
-  $('#chat-text').value = '';
-  if (chat.stop) {
-    const el = addMsg('me', `${esc(t)}<span class="queued">Sends when ${agentNow()} is done · <button type="button" class="linkish" data-now>Send now</button> · <button type="button" class="linkish" data-unqueue title="Take it back; its text goes back in the box">Cancel</button></span>`);
-    el.classList.add('is-queued');
-    const q = { text: t, el };
-    chat.queued.push(q);
-    if (e.submitter?.dataset.now != null || forceNext) sendNow(q);
-  } else send(t);
+  // A pasted picture with nothing typed is a message to send, not Stop.
+  const has = t.trim() || chat.files.length;
+  if (chat.stop && !has) return chat.halt ? chat.halt() : chat.stop();
+  if (!has) return;
+  const now = e.submitter?.dataset.now != null || forceNext;
   forceNext = false;
+  // A file still uploading (a screenshot pasted just before Enter): wait for it, with the text
+  // kept in the box until then. Clearing the box first and then refusing to send lost the message.
+  const uploading = chat.files.filter((f) => !f.path).map((f) => f.ready);
+  if (uploading.length) {
+    $('#chat-sub').textContent = 'Sending once your files are uploaded…';
+    const view = chat.view;
+    await Promise.all(uploading);
+    chatSub();
+    if (chat.view !== view || $('#chat-text').value !== t) return; // you moved on: it stays in the box
+  }
+  $('#chat-text').value = '';
+  if (chat.stop) queueMessage(t, now);
+  else send(t);
   sendLabel();
 };
+// A message typed while the agent works waits for its turn to end, with the files it was sent with.
+function queueMessage(t, now = false) {
+  const files = chat.files;
+  chat.files = [];
+  drawRefs();
+  const shown = files.length ? `<span class="refs-sent">${icon('clip', 13)} ${files.map((f) => esc(f.name)).join(', ')}</span>` : '';
+  const el = addMsg('me', `${shown}${esc(t)}<span class="queued">Sends when ${agentNow()} is done · <button type="button" class="linkish" data-now>Send now</button> · <button type="button" class="linkish" data-unqueue title="Take it back; its text goes back in the box">Cancel</button></span>`);
+  el.classList.add('is-queued');
+  const q = { text: t, files, el };
+  chat.queued.push(q);
+  if (now) sendNow(q);
+}
 // Send now (Ctrl+Enter, or the button on a waiting message): stop what Copilot is doing and send
 // this next. If Copilot doesn't stop within a few seconds (a step that hangs), its process is
 // restarted on the same conversation, as with Restart, and the message goes to that.
@@ -1688,6 +1816,7 @@ $('#chat-log').addEventListener('click', (e) => {
 function unqueue(q) {
   chat.queued = chat.queued.filter((x) => x !== q);
   q.el.remove();
+  if (q.files?.length) { chat.files = [...q.files, ...chat.files]; drawRefs(); }
   const box = $('#chat-text');
   box.value = box.value.trim() ? `${box.value}\n${q.text}` : q.text;
   box.focus();
@@ -1709,7 +1838,7 @@ const SEND_ICONS = {
   stop: '<rect x="1" y="1" width="14" height="14" rx="2"/>',
 };
 function sendLabel() {
-  const st = !chat.stop ? 'send' : $('#chat-text').value.trim() ? 'queue' : 'stop', b = $('#chat-send');
+  const st = !chat.stop ? 'send' : $('#chat-text').value.trim() || chat.files.length ? 'queue' : 'stop', b = $('#chat-send');
   if (b.dataset.state === st) return;
   b.dataset.state = st;
   b.innerHTML = `<svg viewBox="0 0 16 16">${SEND_ICONS[st]}</svg>`;
@@ -1730,7 +1859,7 @@ function sendQueued() {
   const next = chat.queued.shift();
   if (!next) return false;
   next.el.remove();
-  send(next.text);
+  send(next.text, { files: next.files });
   return true;
 }
 // "/" at the start of the message opens a menu of skills and a few panel commands.

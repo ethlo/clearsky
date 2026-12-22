@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trackerName, ghIssue, ticketRef, trackerHint, ticketArgv, TICKET_USAGE } from '../lib/tracker.mjs';
+import { trackerName, ghIssue, ticketRef, trackerHint, ticketArgv, pickTransition, TICKET_USAGE } from '../lib/tracker.mjs';
 import { groupStandup } from '../lib/standup.mjs';
 import { parseReviewArgs } from '../lib/review.mjs';
 import { checks } from '../lib/doctor.mjs';
@@ -8,14 +8,14 @@ import { validate } from '../lib/settings.mjs';
 import { commandAction } from '../lib/copilot-events.mjs';
 import { parsePack } from '../lib/team.mjs';
 
-test('the tracker: as set, else Jira when Jira is set up or acli is there, else GitHub Issues', () => {
+test('the tracker: as set, else Jira when Jira is set up or twg is there, else GitHub Issues', () => {
   const none = () => false, some = () => true;
-  assert.equal(trackerName({ TRACKER: 'github', JIRA_URL: 'https://acme.atlassian.net' }, { acli: some }), 'github');
-  assert.equal(trackerName({ TRACKER: 'None' }, { acli: some }), 'none');
-  assert.equal(trackerName({ TRACKER: 'linear' }, { acli: none }), 'github', 'an unknown value counts as unset');
-  assert.equal(trackerName({ JIRA_STARRED_PROJECTS: 'PAY' }, { acli: none }), 'jira');
-  assert.equal(trackerName({}, { acli: some }), 'jira', 'nothing changes for people with acli');
-  assert.equal(trackerName({}, { acli: none }), 'github');
+  assert.equal(trackerName({ TRACKER: 'github', JIRA_URL: 'https://acme.atlassian.net' }, { twg: some }), 'github');
+  assert.equal(trackerName({ TRACKER: 'None' }, { twg: some }), 'none');
+  assert.equal(trackerName({ TRACKER: 'linear' }, { twg: none }), 'github', 'an unknown value counts as unset');
+  assert.equal(trackerName({ JIRA_STARRED_PROJECTS: 'PAY' }, { twg: none }), 'jira');
+  assert.equal(trackerName({}, { twg: some }), 'jira', 'nothing changes for people with twg');
+  assert.equal(trackerName({}, { twg: none }), 'github');
 });
 
 test('ticket refs: Jira keys and GitHub issues', () => {
@@ -33,23 +33,28 @@ test('chats are told where tickets live', () => {
   assert.match(trackerHint('jira'), /Jira.*`ticket view/);
   assert.match(trackerHint('github'), /GitHub issues.*Fixes owner\/name#12/);
   assert.match(trackerHint('none'), /don't use an issue tracker/);
-  assert.doesNotMatch(trackerHint('github'), /Jira|acli/);
+  assert.doesNotMatch(trackerHint('github'), /Jira|twg/);
 });
 
-test('`ticket` on Jira runs acli', () => {
-  assert.deepEqual(ticketArgv('jira', ['view', 'pay-12']).args.slice(0, 4), ['jira', 'workitem', 'view', 'PAY-12']);
-  assert.deepEqual(ticketArgv('jira', ['comment', 'PAY-12', '--body-file', 'note.md']), { bin: 'acli', args: ['jira', 'workitem', 'comment', 'create', '--key', 'PAY-12', '--body-file', 'note.md'] });
-  assert.deepEqual(ticketArgv('jira', ['comment', 'PAY-12', '--edit', '10042', '--body-file', 'note.md']), { bin: 'acli', args: ['jira', 'workitem', 'comment', 'update', '--key', 'PAY-12', '--id', '10042', '--body-file', 'note.md'] });
-  assert.deepEqual(ticketArgv('jira', ['comment', 'PAY-12', '--edit', 'last', '--body', 'x']), { bin: 'acli', args: ['jira', 'workitem', 'comment', 'create', '--key', 'PAY-12', '--edit-last', '--body', 'x'] });
+test('`ticket` on Jira runs twg', () => {
+  assert.deepEqual(ticketArgv('jira', ['view', 'pay-12']).args.slice(0, 4), ['jira', 'workitem', 'get', 'PAY-12']);
+  assert.deepEqual(ticketArgv('jira', ['comment', 'PAY-12', '--body-file', 'note.md']), { bin: 'twg', args: ['jira', 'workitem', 'comment', 'create', '--issue-id', 'PAY-12', '--body-file', 'note.md'] });
+  assert.deepEqual(ticketArgv('jira', ['comment', 'PAY-12', '--edit', '10042', '--body-file', 'note.md']), { bin: 'twg', args: ['jira', 'workitem', 'comment', 'update', '--id', '10042', '--issue-id', 'PAY-12', '--body-file', 'note.md'] });
+  assert.match(ticketArgv('jira', ['comment', 'PAY-12', '--edit', 'last', '--body', 'x']).error, /comment's id/);
   assert.match(ticketArgv('jira', ['comment', 'PAY-12', '--edit', 'abc', '--body', 'x']).error, /comment id/);
   assert.deepEqual(ticketArgv('github', ['comment', 'acme/api#3', '--edit', 'last', '--body', 'x']).args, ['issue', 'comment', '3', '-R', 'acme/api', '--edit-last', '--body', 'x']);
   assert.match(ticketArgv('github', ['comment', 'acme/api#3', '--edit', '12', '--body', 'x']).error, /last/);
-  assert.deepEqual(ticketArgv('jira', ['move', 'PAY-12', 'In', 'Progress']), { bin: 'acli', args: ['jira', 'workitem', 'transition', '--key', 'PAY-12', '--status', 'In Progress', '--yes'] });
+  // A move lists the ticket's moves first, then makes the one to the status (scripts/ticket-bin/ticket).
+  assert.deepEqual(ticketArgv('jira', ['move', 'PAY-12', 'In', 'Progress']), { move: { key: 'PAY-12', status: 'In Progress' }, bin: 'twg', args: ['jira', 'workitem', 'transition', '--id', 'PAY-12', '-o', 'json'] });
+  const listed = JSON.stringify({ apiVersion: '1', data: { transitions: [{ id: '11', name: 'Start', to: { name: 'In Progress' } }, { id: '31', name: 'Finish', to: { name: 'Done' } }] } });
+  assert.deepEqual(pickTransition(listed, 'in progress'), { id: '11' });
+  assert.deepEqual(pickTransition(listed, 'Finish'), { id: '31' }, 'or by the transition\'s own name');
+  assert.match(pickTransition(listed, 'Code review').error, /can go to In Progress, Done/);
   assert.deepEqual(ticketArgv('jira', ['new', '--project', 'pay', '--title', 'Fix it', '--body', 'Why']),
-    { bin: 'acli', args: ['jira', 'workitem', 'create', '--project', 'PAY', '--type', 'Task', '--summary', 'Fix it', '--description', 'Why'] });
+    { bin: 'twg', args: ['jira', 'workitem', 'create', '--space', 'PAY', '--type', 'Task', '--summary', 'Fix it', '--description', 'Why'] });
   assert.match(ticketArgv('jira', ['new', '--title', 'x']).error, /--project/);
   assert.match(ticketArgv('jira', ['view', 'acme/api#1']).error, /ABC-123/);
-  assert.equal(ticketArgv('jira', ['mine']).args[2], 'search');
+  assert.equal(ticketArgv('jira', ['mine']).args[2], 'query');
 });
 
 test('`ticket` on GitHub runs gh issue', () => {
@@ -106,11 +111,11 @@ test('review --ticket takes a GitHub issue as written', () => {
   assert.match(parseReviewArgs(['--ticket', 'nope']).error, /owner\/name#12/);
 });
 
-test('doctor: acli is only recommended when Jira is the tracker', async () => {
+test('doctor: twg is only recommended when Jira is the tracker', async () => {
   const run = async () => ({ ok: false, missing: true, out: '' });
   const base = { platform: 'linux', env: {}, has: () => true, srt: async () => true, run };
-  const jira = (await checks({ ...base, tracker: 'jira' })).find((c) => c.id === 'acli');
-  const gh = (await checks({ ...base, tracker: 'github' })).find((c) => c.id === 'acli');
+  const jira = (await checks({ ...base, tracker: 'jira' })).find((c) => c.id === 'twg');
+  const gh = (await checks({ ...base, tracker: 'github' })).find((c) => c.id === 'twg');
   assert.equal(jira.need, 'recommended');
   assert.ok(jira.fix);
   assert.equal(gh.need, 'optional');

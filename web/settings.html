@@ -102,6 +102,9 @@
   input, select, textarea { width: 100%; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong);
     border-radius: 7px; padding: 6px 9px; }
   input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .model-pick { display: flex; gap: 8px; align-items: center; }
+  .model-pick select { flex: 1; min-width: 0; }
+  .model-pick button { flex: none; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 14px; padding: 0; border-top: 0; } /* not the app's list rows */
   section button, section .btn { font: inherit; font-size: 13px; font-weight: 500; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong);
     border-radius: 7px; height: 30px; padding: 0 12px; display: inline-flex; align-items: center; }
@@ -111,9 +114,8 @@
   button:disabled { opacity: .6; cursor: default; }
   .msg { font-size: 13px; color: var(--text-2); }
   .code { font: 600 20px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .08em; }
-  .rs-bar { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 12px 24px 0; max-width: 712px; font-size: 13px; }
-  .rs-bar > div:first-child { flex: 1; min-width: 200px; }
-  @media (max-width: 520px) { .rs-bar { margin: 10px 12px 0; } }
+  .rs-bar { margin: 8px 18px 0; }
+  @media (max-width: 520px) { .rs-bar { margin: 8px 6px 0; } }
   ul#sys-why { margin: 4px 0 0; padding-left: 18px; }
   section a { color: var(--accent); }
   section a:hover { text-decoration: underline; }
@@ -172,7 +174,7 @@
     <label class="tick"><input type="checkbox" id="scaf-links"> Include my work links</label>
     <div class="row"><button class="secondary" id="scaf-go" type="button">Make it</button><span class="msg" id="scaf-msg"></span></div>
     <pre id="scaf-out" class="hint" hidden></pre>
-    <h3>Set-up check<span class="more">Checks gh, acli, the agent, the sandbox and a calendar, and says how to get what's missing. In a terminal: <code>clearsky doctor</code>.</span></h3>
+    <h3>Set-up check<span class="more">Checks gh, twg, the agent, the sandbox and a calendar, and says how to get what's missing. In a terminal: <code>clearsky doctor</code>.</span></h3>
     <p class="hint">See what this machine has on <a href="/welcome">the welcome page</a>.</p>
     <h3>Demo<span class="more">For showing Clearsky to others without your own work on screen. Nothing of yours is read or shown. It stops when you click Leave demo in its menu.</span></h3>
     <p class="hint">Clearsky with made-up data, in a new tab.</p>
@@ -218,7 +220,10 @@
         <button id="jira-login">Log in to Atlassian</button>
         <span class="msg" id="jira-msg"></span>
       </div>
-      <p class="hint">Logs in with the Atlassian CLI, in your browser.<span class="more">It runs <code>acli jira auth login --web</code>. Clearsky stores no Jira credentials.</span></p>
+      <p class="hint">Logs in with Atlassian's Teamwork Graph CLI (twg), in your browser.<span class="more">It runs <code>twg login</code>, where you pick your site and accept. twg keeps the login; Clearsky stores no Jira credentials. Install twg with <code>curl -fsSL --retry 2 https://teamwork-graph.atlassian.com/cli/install | bash</code>.</span></p>
+      <label for="JIRA_SITE">Jira site (optional)<span class="more">Only if your twg login sees several sites: like <code>acme</code> or <code>acme.atlassian.net</code>. Empty: the site you picked at login.</span></label>
+      <input id="JIRA_SITE" data-key="JIRA_SITE" placeholder="the site picked at login" spellcheck="false">
+      <div class="row"><button class="save" data-keys="JIRA_SITE">Save</button><span class="msg"></span></div>
       <label for="JIRA_STARRED_PROJECTS">Starred projects<span class="more">The projects on the <a href="/#versions">Versions</a> page, where you pick a fix version and see its tickets by status. You can also star them there with <b>☆ Projects</b>.</span></label>
       <input id="JIRA_STARRED_PROJECTS" data-key="JIRA_STARRED_PROJECTS" data-pick="jira">
       <div class="row"><button class="save" data-keys="JIRA_STARRED_PROJECTS">Save</button><span class="msg"></span></div>
@@ -260,9 +265,9 @@
     <label for="AGENT_CLAUDE_FOR">Use Claude Code for<span class="more">The same for Claude Code: say <code>~/dev/private</code> or your own GitHub user, and those chats run in Claude Code while work stays in Copilot.</span></label>
     <input id="AGENT_CLAUDE_FOR" data-key="AGENT_CLAUDE_FOR" data-list data-item="~/dev/private" placeholder="nothing set" spellcheck="false">
     <p class="hint" style="margin:0 0 4px">Defaults for a new chat. A chat's own pickers still change that chat.</p>
-    <label for="AGENT_MODEL">Model</label>
-    <input id="AGENT_MODEL" data-key="AGENT_MODEL" list="cp-models" placeholder="Copilot's default" spellcheck="false">
-    <datalist id="cp-models"></datalist>
+    <label for="AGENT_MODEL">Model<span class="more">The models each installed agent offers you, as the agent itself lists them: Clearsky asks it when this page opens (once a day at most) and whenever a chat starts. <b>Ask again</b> asks right away, for instance after your plan changed. A model of the other agent is left out of that agent's chats, which then use their own default.</span></label>
+    <div class="model-pick"><select id="AGENT_MODEL" data-key="AGENT_MODEL"><option value="">Agent's default</option></select><button type="button" class="secondary" id="models-ask">Ask again</button></div>
+    <p class="hint" id="models-when"></p>
     <label for="AGENT_EFFORT">Reasoning effort</label>
     <select id="AGENT_EFFORT" data-key="AGENT_EFFORT"></select>
     <label for="AGENT_PERMISSION">Access</label>
@@ -276,6 +281,14 @@
     <input id="AGENT_HOOK_BEFORE_DONE" data-key="AGENT_HOOK_BEFORE_DONE" placeholder="npm test" spellcheck="false">
     <label for="AGENT_HOOK_RETRIES">A failed check goes back to the chat at most … times per message</label>
     <input id="AGENT_HOOK_RETRIES" data-key="AGENT_HOOK_RETRIES" inputmode="numeric" placeholder="2">
+    <label for="AGENT_REVIEW_ROUNDS">Review rounds<span class="more">When a chat says it's done, a fresh reviewer that sees only the goal and the code reviews its change. "Fix first" sends the findings back, and the chat's next change is reviewed again, this many rounds at most; then it's over to you, and a message of yours allows one more. 1 to 6, empty is 3, 0 turns automatic reviews off.</span></label>
+    <input id="AGENT_REVIEW_ROUNDS" data-key="AGENT_REVIEW_ROUNDS" inputmode="numeric" spellcheck="false" placeholder="3" style="max-width:8em">
+    <label for="AGENT_REVIEWERS">Reviewers<span class="more">Two fresh reviewers in parallel: one checks the change against the goal, the other checks the code; both must say ready. They run in the chat's own agent. A repo can add its own rules in <code>.clearsky/review.md</code>, read from the branch the PR goes to. Models below.</span></label>
+    <select id="AGENT_REVIEWERS" data-key="AGENT_REVIEWERS"><option value="">Two: acceptance and code</option><option value="code">One that does both</option></select>
+    <label for="AGENT_REVIEW_MODEL">Review model<span class="more">One model for the reviewers, or two separated by a comma: the acceptance reviewer's, then the code reviewer's (a different model family catches different mistakes). Empty: the chat's model.</span></label>
+    <input id="AGENT_REVIEW_MODEL" data-key="AGENT_REVIEW_MODEL" spellcheck="false" placeholder="the chat's model">
+    <label for="AGENT_REVIEW_REQUIRED">PRs wait for a ready review<span class="more">A chat that opens a pull request, or marks one ready, when its current change has no "ready" verdict gets a card first: Allow opens it anyway. Any edit after the verdict counts as a new change.</span></label>
+    <select id="AGENT_REVIEW_REQUIRED" data-key="AGENT_REVIEW_REQUIRED"><option value="">Ready PRs: drafts go up freely</option><option value="all-prs">All PRs, drafts too</option><option value="off">Off</option></select>
     <label for="AGENT_WORKTREES">Worktrees<span class="more">A new chat about a PR, ticket or new task works in a git worktree of its own next to your clone (<code>payments-api-PAY-12-refunds</code>), so chats in one repo don't switch each other's branch and your clone stays on what you have checked out. Chats on the same PR share its worktree. Remove old ones with <code>git worktree remove</code>.</span></label>
     <select id="AGENT_WORKTREES" data-key="AGENT_WORKTREES"><option value="">On: a worktree per chat</option><option value="off">Off: chats work in your clone</option></select>
     <label for="AGENT_DISCLOSE">Say what did the work<span class="more">When a sandboxed chat is done, it ends the PR description (and the ticket description, if it wrote that) with a line like <i>Implemented with Copilot (Claude Opus 5.5). 939 credits used.</i> The model and credits come from the chat's own session log. Applies to chats started after you switch it on.</span></label>
@@ -294,11 +307,13 @@
     <h3 id="network" style="margin-top:28px">Network</h3>
     <label for="AGENT_DOMAINS">Hosts a sandboxed agent may reach<span class="more">Wildcards like <code>*.atlassian.net</code> are allowed. Add package registries (say <code>repo.maven.apache.org</code>, <code>registry.npmjs.org</code>) if builds need them.</span></label>
     <input id="AGENT_DOMAINS" data-key="AGENT_DOMAINS" data-list data-words data-item="registry.npmjs.org" spellcheck="false">
-    <label for="AGENT_READ_HOSTS">Hosts allowed from a chat<span class="more">When the agent asks for a host that isn't on the list above, the chat shows a card and its request waits for your answer. <b>Always allow</b> puts the host here. These are for reading: sending data to one (a POST, say) asks again. Remove one to be asked again.</span></label>
+    <label for="AGENT_READ_HOSTS">Hosts allowed from a chat<span class="more">When the agent asks for a host that isn't on the list above, the chat shows a card and its request waits for your answer. <b>Always allow</b> puts the host here. These are for reading: sending data to one (a POST, say) asks again, unless it is in the list below. Remove one to be asked again.</span></label>
     <input id="AGENT_READ_HOSTS" data-key="AGENT_READ_HOSTS" data-list data-words data-item="www.rfc-editor.org" placeholder="none yet" spellcheck="false">
+    <label for="AGENT_SEND_HOSTS">Hosts a chat may send data to<span class="more">A host here takes data from chats too (a sign-in, a form, an API call) without a card each time. <b>Always allow sending</b> on a send card puts the host here. What is sent still shows in the chat. Remove one to be asked again.</span></label>
+    <input id="AGENT_SEND_HOSTS" data-key="AGENT_SEND_HOSTS" data-list data-words data-item="api.example.org" placeholder="none yet" spellcheck="false">
     <h3 id="asking" style="margin-top:28px">Without asking</h3>
-    <label for="AGENT_ASSISTED_ALLOW">Never ask before<span class="more">In the sandbox, the agent runs everything without asking, and asks you only at its doors out: <code>git push</code> and GitHub changes (held at the sandbox's network until you click Allow), Jira changes through <code>acli</code>, and <code>outside</code> (a command run on your machine, like tests that start Docker containers). <code>outside</code> commands only match exactly, like <code>outside ./mvnw verify</code>.</span></label>
-    <input id="AGENT_ASSISTED_ALLOW" data-key="AGENT_ASSISTED_ALLOW" data-list data-item="acli jira workitem transition" placeholder="nothing" spellcheck="false">
+    <label for="AGENT_ASSISTED_ALLOW">Never ask before<span class="more">In the sandbox, the agent runs everything without asking, and asks you only at its doors out: <code>git push</code> and GitHub changes (held at the sandbox's network until you click Allow), Jira changes through <code>twg</code>, and <code>outside</code> (a command run on your machine, like tests that start Docker containers). <code>outside</code> commands only match exactly, like <code>outside ./mvnw verify</code>.</span></label>
+    <input id="AGENT_ASSISTED_ALLOW" data-key="AGENT_ASSISTED_ALLOW" data-list data-item="twg jira workitem transition" placeholder="nothing" spellcheck="false">
     <p class="hint">Jira and <code>outside</code> commands that start like one of these.</p>
     <label for="AGENT_GATE_RULES">Let through without asking<span class="more">Kinds of change you said to always allow, from <b>Allow, and always for…</b> on a card. Each still shows in the chat and on the <b>Changes</b> page. Remove one to be asked again.<br><br><code>merge-ready</code>: merging a PR of the chat's repo when CI is green, it's approved and has no conflicts.<br><code>delete-merged-branch</code>: deleting a branch whose PR is merged.<br><code>repo:owner/name</code>: everyday changes to that repo from any chat.<br><code>jira:KEY</code>: changes to tickets in that Jira project.</span></label>
     <input id="AGENT_GATE_RULES" data-key="AGENT_GATE_RULES" data-list data-words data-item="repo:owner/name" placeholder="nothing yet" spellcheck="false">
@@ -321,7 +336,7 @@
     <input id="AGENT_NUDGES" data-key="AGENT_NUDGES" inputmode="numeric" spellcheck="false" placeholder="3" style="max-width:8em">
     <label for="AGENT_NUDGE_MINUTES">Nudge after (minutes) and stuck after (minutes)<span class="more">How long a chat stays quiet after its turn before the nudge, so you can answer first (1 to 60, empty is 2); and how long a turn may go with no word and nothing running before it counts as stuck (5 to 120, empty is 15). A build or test that's running never counts as stuck.</span></label>
     <div class="row"><input id="AGENT_NUDGE_MINUTES" data-key="AGENT_NUDGE_MINUTES" inputmode="numeric" spellcheck="false" placeholder="2" style="max-width:8em"> <input id="AGENT_STUCK_MINUTES" data-key="AGENT_STUCK_MINUTES" aria-label="Stuck after, in minutes" inputmode="numeric" spellcheck="false" placeholder="15" style="max-width:8em"></div>
-    <div class="row"><button class="save" data-keys="AGENT_MODEL,AGENT_EFFORT,AGENT_PERMISSION,AGENT_CWD,AGENT_FOLDERS,AGENT_ASSISTED_ALLOW,AGENT_SANDBOX,AGENT_SANDBOX_TOKEN,AGENT_HOOK_AFTER_EDIT,AGENT_HOOK_BEFORE_DONE,AGENT_HOOK_RETRIES,AGENT_WORKTREES,AGENT_DISCLOSE,AGENT_READ,AGENT_DOMAINS,AGENT_READ_HOSTS,AGENT_VM_IMAGES,AGENT_HOST_CONTAINERS,AGENT_GATE_RULES,AGENT_VM_CPUS,AGENT_VM_MEMORY_GB,AGENT_BUILDS,AGENT_VM_MAX,AGENT_VM_IMAGE_CACHE_GB,AGENT_NUDGES,AGENT_NUDGE_MINUTES,AGENT_STUCK_MINUTES,CLEARSKY_AGENT,AGENT_COPILOT_FOR,AGENT_CLAUDE_FOR">Save</button><span class="msg"></span></div>
+    <div class="row"><button class="save" data-keys="AGENT_MODEL,AGENT_EFFORT,AGENT_PERMISSION,AGENT_CWD,AGENT_FOLDERS,AGENT_ASSISTED_ALLOW,AGENT_SANDBOX,AGENT_SANDBOX_TOKEN,AGENT_HOOK_AFTER_EDIT,AGENT_HOOK_BEFORE_DONE,AGENT_HOOK_RETRIES,AGENT_REVIEW_ROUNDS,AGENT_REVIEW_REQUIRED,AGENT_REVIEWERS,AGENT_REVIEW_MODEL,AGENT_WORKTREES,AGENT_DISCLOSE,AGENT_READ,AGENT_DOMAINS,AGENT_READ_HOSTS,AGENT_SEND_HOSTS,AGENT_VM_IMAGES,AGENT_HOST_CONTAINERS,AGENT_GATE_RULES,AGENT_VM_CPUS,AGENT_VM_MEMORY_GB,AGENT_BUILDS,AGENT_VM_MAX,AGENT_VM_IMAGE_CACHE_GB,AGENT_NUDGES,AGENT_NUDGE_MINUTES,AGENT_STUCK_MINUTES,CLEARSKY_AGENT,AGENT_COPILOT_FOR,AGENT_CLAUDE_FOR">Save</button><span class="msg"></span></div>
     <h3 id="cost" style="margin-top:28px">Credits and cost<span class="more">The <a href="/#usage">Usage</a> page adds up the AI credits every chat used, from Copilot's own session logs, and shows what they cost. Credits become dollars at the price below (check your Copilot plan), and dollars become your currency at your rate. With the live rate on, Clearsky looks the rate up once a day from the European Central Bank's public rates (frankfurter.dev, no account or token); if that fails it uses your rate.</span></h3>
     <label for="COPILOT_CREDIT_USD">Dollars per credit</label>
     <input id="COPILOT_CREDIT_USD" data-key="COPILOT_CREDIT_USD" inputmode="decimal" spellcheck="false" placeholder="0.01" style="max-width:8em">
@@ -340,10 +355,10 @@
 
   <section id="system">
     <h2>System <span class="state" id="sys-state"></span></h2>
-    <h3>Restart<span class="more">A restart loads newer code on disk (after a <code>git pull</code>), plugins you added, removed or updated, and settings Clearsky reads only when it starts. <b>Restart</b> waits until no chat started here is mid-answer or waiting for your OK; background jobs hold it up too. <b>Restart now</b> stops them: chats carry on with your next message, and cut-short jobs tell their chat. In a terminal: <code>clearsky restart</code> or <code>clearsky restart --now</code>.</span></h3>
+    <h3>Restart<span class="more">A restart loads newer code on disk (after a <code>git pull</code>), plugins you added, removed or updated, and settings Clearsky reads only when it starts. <b>Restart</b> restarts at once. Chats are kept: a chat that was mid-answer stops there and carries on with your next message, and a cut-short background job tells its chat. In a terminal: <code>clearsky restart</code>.</span></h3>
     <p class="hint" id="sys-now">Loading…</p>
     <ul class="hint" id="sys-why" hidden></ul>
-    <div class="row"><button data-sys-restart="idle">Restart</button><button class="secondary" data-sys-restart="now">Restart now</button><span class="msg" id="sys-msg"></span></div>
+    <div class="row"><button data-sys-restart>Restart</button><span class="msg" id="sys-msg"></span></div>
   </section>
 
   <section>
@@ -412,53 +427,47 @@ async function post(path, body) {
 }
 
 // ---------------------------------------------------------------- restart
-// The bar at the top says when a restart is needed and why; Settings → System always has
-// Restart (waits for busy chats) and Restart now. Saving anything here checks again.
+// The line at the top says when a restart would load something; Settings → System always has
+// Restart. Restart means now (chats carry on afterwards). Saving anything here checks again.
 let restartInfo = null, restarting = false;
 const busyText = (busy) => `${busy.length} busy chat${busy.length > 1 ? 's' : ''}`;
 async function loadRestart() {
   if (restarting) return;
   try { restartInfo = await (await fetch('/api/restart', { cache: 'no-store' })).json(); } catch { return; }
   if (restarting) return; // Restart was pressed while this was on its way
-  const { pending, busy = [], reasons = [], startedAt } = restartInfo, bar = $('#rs-bar');
+  const { busy = [], reasons = [], startedAt } = restartInfo, bar = $('#rs-bar');
   const since = startedAt ? new Date(startedAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-  bar.hidden = !pending && !reasons.length;
-  if (!bar.hidden) {
-    bar.innerHTML = pending
-      ? `<div><b>Restart waiting</b> for ${busy.length ? `${busyText(busy)} to finish: ${busy.map((c) => esc(c.title)).join(', ')}` : 'a moment…'}</div><div class="acts"><button class="primary" data-sys-restart="now">Restart now</button></div>`
-      : `<div><b>Restart needed.</b> ${reasons.map((r) => esc(r.text)).join(', ')}.${busy.length ? ` Waits for ${busyText(busy)}.` : ''}</div>
-         <div class="acts"><button class="primary" data-sys-restart="idle">Restart</button>${busy.length ? '<button data-sys-restart="now">Restart now</button>' : ''}</div>`;
-  }
-  $('#sys-state').textContent = pending ? 'restarting' : reasons.length ? 'restart needed' : '';
-  $('#sys-state').className = `state ${pending || reasons.length ? 'bad' : ''}`;
-  $('#sys-now').textContent = pending ? `Restart waiting for ${busy.length ? busyText(busy) : 'a moment'}.`
-    : `Running since ${since}. ${reasons.length ? 'A restart loads:' : 'Nothing waits for a restart.'}${busy.length ? ` ${busyText(busy)} now.` : ''}`;
+  const stops = busy.length ? ` Stops ${busyText(busy)} (${busy.map((c) => c.title).join(', ')}); they carry on with your next message.` : '';
+  bar.hidden = !reasons.length;
+  if (!bar.hidden) bar.innerHTML = `<button type="button" data-sys-restart title="${esc(`A restart loads: ${reasons.map((r) => r.text).join(', ')}.${stops}`)}">${RESTART_ICON}Restart to update</button>`;
+  $('#sys-state').textContent = reasons.length ? 'update ready' : '';
+  $('#sys-state').className = 'state';
+  $('#sys-now').textContent = `Running since ${since}. ${reasons.length ? 'A restart loads:' : 'Nothing new to load.'}${stops}`;
   $('#sys-why').hidden = !reasons.length;
   $('#sys-why').innerHTML = reasons.map((r) => `<li>${esc(r.text)}</li>`).join('');
 }
+const RESTART_ICON = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-sys-restart]');
   if (!b) return;
-  const now = b.dataset.sysRestart === 'now', busy = restartInfo?.busy || [];
-  if (now && busy.length && !confirm(`Restart now? This stops:\n${busy.map((c) => `• ${c.title}`).join('\n')}\n\nYou can continue them afterwards.`)) return;
   b.disabled = true;
-  try { await post('/api/restart', { force: now }); } catch (err) { b.disabled = false; $('#sys-msg').textContent = err.message; return; }
+  try { await post('/api/restart', {}); } catch (err) { b.disabled = false; $('#sys-msg').textContent = err.message; return; }
   restarting = true;
   const was = restartInfo?.startedAt;
-  const say = (t) => { const bar = $('#rs-bar'); bar.hidden = false; bar.innerHTML = `<div><b>${t}</b></div>`; $('#sys-msg').textContent = t; };
-  say(now || !busy.length ? 'Restarting… the page reloads when Clearsky is back.' : `Restarting when ${busyText(busy)} finish… the page reloads when Clearsky is back.`);
+  $('#rs-bar').hidden = false; $('#rs-bar').innerHTML = `<button type="button" disabled>${RESTART_ICON}Restarting…</button>`;
+  $('#sys-msg').textContent = 'Restarting… the page reloads when Clearsky is back.';
   // Wait for the old server to go away and the new one to answer, then reload.
+  const started = Date.now();
   let wentDown = false;
   const poll = async () => {
     try {
       const r = await (await fetch('/api/restart', { cache: 'no-store' })).json();
-      if (wentDown || (r.startedAt && r.startedAt !== was)) return location.reload(); // a new Clearsky answers
-      if (!r.pending) { restarting = false; return loadRestart(); } // it gave up waiting
+      if (wentDown || (r.startedAt && r.startedAt !== was) || Date.now() - started > 60_000) return location.reload(); // a new Clearsky answers
     }
     catch { wentDown = true; }
-    setTimeout(poll, 1000);
+    setTimeout(poll, 700);
   };
-  setTimeout(poll, 1000);
+  setTimeout(poll, 700);
 });
 loadRestart();
 setInterval(() => { if (!document.hidden) loadRestart(); }, 10_000);
@@ -480,6 +489,40 @@ $('#demo-start').onclick = async () => {
   catch (e) { tab?.close(); $('#demo-msg').textContent = e.message; }
 };
 // Team pack: join one, or fetch the one you joined again (Update).
+// ---------------------------------------------------------------- models
+// Settings → Agent → Model: each installed agent's models as it lists them, the default agent's
+// first. The agent is asked again when its list is missing or a day old (once per page), or on
+// Ask again; a saved model no agent lists stays, marked so.
+const MODELS_STALE = 24 * 36e5;
+const modelsAsked = new Set(), modelsFailed = new Map();
+const ago = (t) => { const m = Math.round((Date.now() - t) / 6e4); return m < 2 ? 'just now' : m < 120 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+function drawModels(i, saved = $('#AGENT_MODEL').value) {
+  const agents = (i.agents || []).filter((a) => a.available || a.name === i.agent?.name)
+    .sort((a, b) => (b.name === i.agent?.name) - (a.name === i.agent?.name));
+  const opt = (m) => `<option value="${esc(m.id)}"${m.description ? ` title="${esc(m.description)}"` : ''}>${esc(m.name)}${m.name !== m.id ? ` · ${esc(m.id)}` : ''}</option>`;
+  const listedHere = agents.some((a) => (a.models || []).some((m) => m.id === saved));
+  $('#AGENT_MODEL').innerHTML = `<option value="">${esc(i.agent?.label || 'The agent')}'s default</option>`
+    + (saved && !listedHere ? `<option value="${esc(saved)}">${esc(saved)} (not listed now)</option>` : '')
+    + agents.map((a) => (agents.length > 1 ? `<optgroup label="${esc(a.label)}">${(a.models || []).map(opt).join('')}</optgroup>` : (a.models || []).map(opt).join(''))).join('');
+  $('#AGENT_MODEL').value = saved;
+  $('#models-when').textContent = agents.map((a) => `${a.label}: ${a.listed ? `listed ${ago(a.listed.at)}${a.listed.version ? ` by version ${a.listed.version}` : ''}` : modelsFailed.has(a.name) ? `couldn't ask (${modelsFailed.get(a.name)}), so models you have used` : modelsAsked.has(a.name) ? 'asking…' : 'models you have used'}`).join(' · ');
+  for (const a of agents) if (a.available && (!a.listed || Date.now() - a.listed.at > MODELS_STALE) && !modelsAsked.has(a.name)) askModels(a.name);
+}
+async function askModels(name) {
+  modelsAsked.add(name);
+  modelsFailed.delete(name);
+  try { await post('/api/copilot/models', { agent: name }); } catch (e) { modelsFailed.set(name, e.message); }
+  const i = await fetch('/api/copilot').then((r) => r.json()).catch(() => null);
+  if (i) drawModels(i);
+}
+$('#models-ask').onclick = async () => {
+  const b = $('#models-ask');
+  b.disabled = true;
+  const i = await fetch('/api/copilot').then((r) => r.json()).catch(() => ({}));
+  modelsAsked.clear();
+  try { await Promise.all((i.agents || []).filter((a) => a.available).map((a) => askModels(a.name))); } finally { b.disabled = false; }
+};
+
 async function drawTeam() {
   const t = (await (await fetch('/api/team')).json()).team;
   if (!t) return;
@@ -544,9 +587,10 @@ function render(s) {
 
   const j = s.jira;
   setStatus('jira', j.cli === 'logged-in' ? true : j.cli === 'missing' ? 'bad' : false,
-    j.cli === 'logged-in' ? 'connected' : j.cli === 'missing' ? 'acli missing' : 'not connected');
-  $('#jira-detail').textContent = j.cli === 'logged-in' ? `acli is logged in${j.site ? ` to ${j.site}` : ''}.`
-    : j.cli === 'missing' ? 'The Atlassian CLI (acli) is not installed.' : 'acli is not logged in.';
+    j.cli === 'logged-in' ? 'connected' : j.cli === 'missing' ? 'twg missing' : 'not connected');
+  $('#jira-detail').textContent = j.cli === 'logged-in' ? `twg is logged in${j.site ? ` to ${j.site}` : ''}.`
+    : j.cli === 'missing' ? 'Atlassian\'s Teamwork Graph CLI (twg) is not installed.' : 'twg is not logged in.';
+  $('#JIRA_SITE').value = j.siteSet || '';
   $('#jira-login').hidden = j.cli === 'missing';
   $('#jira-login').textContent = j.cli === 'logged-in' ? 'Log in again' : 'Log in to Atlassian';
   $('#jira-login').className = j.cli === 'logged-in' ? 'secondary' : '';
@@ -621,11 +665,12 @@ function render(s) {
   $('#AGENT_SANDBOX').value = cp.sandbox || 'off';
   $('#AGENT_DISCLOSE').value = cp.disclose ? 'on' : '';
   $('#AGENT_WORKTREES').value = cp.worktrees ? '' : 'off';
-  $('#AGENT_HOOK_AFTER_EDIT').value = cp.hookAfterEdit || ''; $('#AGENT_HOOK_BEFORE_DONE').value = cp.hookBeforeDone || ''; $('#AGENT_HOOK_RETRIES').value = cp.hookRetries || '';
+  $('#AGENT_HOOK_AFTER_EDIT').value = cp.hookAfterEdit || ''; $('#AGENT_HOOK_BEFORE_DONE').value = cp.hookBeforeDone || ''; $('#AGENT_HOOK_RETRIES').value = cp.hookRetries || ''; $('#AGENT_REVIEW_ROUNDS').value = cp.reviewRounds || ''; $('#AGENT_REVIEW_REQUIRED').value = cp.reviewRequired || ''; $('#AGENT_REVIEWERS').value = cp.reviewers || ''; $('#AGENT_REVIEW_MODEL').value = cp.reviewModel || '';
   $('#AGENT_READ').value = cp.read || '';
   $('#read-default').textContent = cp.readDefault || '';
   $('#AGENT_DOMAINS').value = cp.domains || '';
   $('#AGENT_READ_HOSTS').value = cp.readHosts || '';
+  $('#AGENT_SEND_HOSTS').value = cp.sendHosts || '';
   $('#AGENT_VM_IMAGES').value = cp.vmImages || '';
   $('#AGENT_HOST_CONTAINERS').value = cp.hostContainers || '';
   $('#AGENT_GATE_RULES').value = cp.gateRules || '';
@@ -648,9 +693,8 @@ function render(s) {
   if (!loadMemory.done) { loadMemory.done = true; loadMemory(); }
   // The choices come from Copilot itself (models you've used, its access modes).
   fetch('/api/copilot').then((r) => r.json()).then((i) => {
-    $('#cp-models').innerHTML = (i.models || []).map((m) => `<option value="${esc(m)}">`).join('');
+    drawModels(i, cp.model || '');
     if (i.agent) $('#agent-now').innerHTML = `Chats run in <b>${esc(i.agent.product)}</b>${i.agent.available ? '' : `, which isn't installed: <code>${esc(i.agent.install?.command || '')}</code>`}${i.rules ? ', unless a list below says otherwise' : ''}.`;
-    $('#AGENT_MODEL').placeholder = i.agent?.name === 'claude' ? "Claude Code's default" : "Copilot's default";
     // Claude Code has no effort setting here.
     $('#AGENT_EFFORT').hidden = $('label[for="AGENT_EFFORT"]').hidden = !(i.efforts || []).length;
     $('#AGENT_EFFORT').innerHTML = `<option value="">Copilot's default</option>${(i.efforts || []).map((e) => `<option>${esc(e)}</option>`).join('')}`;
@@ -880,7 +924,7 @@ function loginHtml(l) {
 // Its setup: Clearsky's own have theirs in the page; a plugin's comes from its manifest.
 function setupHtml(p, fields) {
   if (!p.added) return `<div class="row"><button data-plug-add="${esc(p.name)}">Add ${esc(p.label)}</button><span class="msg"></span></div><div class="pp-preview"></div>`;
-  if (!p.loaded) return `<div class="row"><button data-sys-restart="idle">Restart to load</button><span class="msg">Clearsky loads plugins when it starts.</span></div>`;
+  if (!p.loaded) return `<div class="row"><button data-sys-restart>Restart to load</button><span class="msg">Clearsky loads plugins when it starts.</span></div>`;
   const kind = (f) => (f.secret ? ' type="password" autocomplete="off"' : f.type === 'list' ? ` data-list data-item="${esc(f.item || '')}" placeholder="${esc(f.empty || '')}"`
     : f.type === 'map' ? ` data-map data-item="${esc(f.item || '')}" data-value="${esc(f.valueItem || '')}" placeholder="${esc(f.empty || '')}"` : '');
   const long = (f) => f.hint.length > 90;

@@ -13,8 +13,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       dbus gnome-keyring libsecret-tools python3 \
     && curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_$(dpkg --print-architecture).tar.gz" \
       | tar -xz -C /usr/local --strip-components=1 \
-    && arch=$(dpkg --print-architecture) \
-    && curl -fsSL -o /usr/local/bin/acli "https://acli.atlassian.com/linux/latest/acli_linux_${arch}/acli" && chmod 755 /usr/local/bin/acli \
+    # twg (Jira): Atlassian's installer puts it in ~/.local; here that home is /opt/twg, for everyone.
+    && curl -fsSL --retry 2 https://teamwork-graph.atlassian.com/cli/install | HOME=/opt/twg bash \
+    && chmod -R a+rX /opt/twg && ln -s /opt/twg/.local/bin/twg /usr/local/bin/twg \
     && npm install -g --no-fund --no-audit @github/copilot \
     && rm -rf /var/lib/apt/lists/* /root/.npm \
     # No ssh keys in here: git talks to GitHub over https with gh's login.

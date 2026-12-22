@@ -110,7 +110,7 @@ if [ "$SANDBOX" = 1 ] && [ "$(uname -s)" = Linux ]; then
   fi
 fi
 have gh || warn "GitHub CLI (gh) not found: Settings can log you in with it (https://cli.github.com), or use a token"
-have acli || warn "Atlassian CLI (acli) not found: Jira needs it (https://developer.atlassian.com/cloud/acli/guides/install-acli/)"
+have twg || [ -x "$HOME/.local/bin/twg" ] || warn "Atlassian's twg not found: Jira needs it  ->  curl -fsSL --retry 2 https://teamwork-graph.atlassian.com/cli/install | bash; then twg login"
 have pdftotext || warn "pdftotext not found: school weekly plans in PDF need it  ->  ${pm:-install} poppler-utils"
 if [ "$WSL" = 2 ]; then
   have wslview || warn "wslview not found: logins and links open in your Windows browser with it  ->  ${pm:-install} wslu"

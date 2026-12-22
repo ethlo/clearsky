@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Clearsky with made-up data, for screenshots and trying it out: `node scripts/demo/run.mjs`
 // (port 7790, or the first argument). It runs a stand-in for GitHub, Slack and the calendar,
-// a fake acli and Copilot (this folder), in a throw-away home folder, so nothing of yours is
+// a fake twg and Copilot (this folder), in a throw-away home folder, so nothing of yours is
 // read or touched and nothing leaves this machine.
 
 import { HOME as home, MADE } from './home.mjs';
@@ -25,11 +25,14 @@ if (ghIssues) useGitHubIssues();
 process.env.TZ ||= 'Europe/Oslo'; // the demo's clock, for Clearsky and the made-up meetings alike
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.argv[2]) || 7790;
+let demoBudget = 3620;
 
 const fake = createServer(async (req, res) => {
   let body = '';
   for await (const c of req) body += c;
-  const send = (o, type = 'application/json') => { res.writeHead(200, { 'Content-Type': type }); res.end(typeof o === 'string' ? o : JSON.stringify(o)); };
+  // GitHub's answers say what is left of the hour's budget (Usage → GitHub API).
+  const rate = req.url.endsWith('/graphql') ? { 'x-ratelimit-resource': 'graphql', 'x-ratelimit-limit': '5000', 'x-ratelimit-remaining': String(demoBudget = Math.max(0, demoBudget - 2)), 'x-ratelimit-reset': String(Math.floor(Date.now() / 36e5 + 1) * 3600) } : {};
+  const send = (o, type = 'application/json') => { res.writeHead(200, { 'Content-Type': type, ...rate }); res.end(typeof o === 'string' ? o : JSON.stringify(o)); };
   const q = body ? JSON.parse(body).query || '' : '';
   if (req.url === '/graphql') {
     if (q.includes('defaultBranchRef')) {
@@ -127,7 +130,7 @@ Host globex-prod-db
 mkdirSync(join(conf, 'sources'), { recursive: true, mode: 0o700 });
 copyFileSync(join(here, 'sources', 'slack.mjs'), join(conf, 'sources', 'slack.mjs'));
 writeFileSync(join(conf, '.env'), [
-  'GITHUB_TOKEN=demo', `GITHUB_API_URL=${base}`, 'GITHUB_ORGS=acme', `ACLI_BIN=${join(here, 'acli.mjs')}`, 'JIRA_URL=https://acme.atlassian.net', 'JIRA_ACCOUNT_ID=me-1', 'JIRA_STARRED_PROJECTS=PAY, WEB',
+  'GITHUB_TOKEN=demo', `GITHUB_API_URL=${base}`, 'GITHUB_ORGS=acme', `TWG_BIN=${join(here, 'twg.mjs')}`, 'JIRA_URL=https://acme.atlassian.net', 'JIRA_ACCOUNT_ID=me-1', 'JIRA_STARRED_PROJECTS=PAY, WEB',
   `SLACK_API_URL=${base}/slack`, `GOOGLE_CALENDAR_ICS=${base}/calendar.ics`, 'CLEARSKY_POLL_MINUTES=0', `CLEARSKY_STANDUP_TIME=${hhmm(standupAt())}`, 'CLEARSKY_NOTIFY=off',
   `COPILOT_BIN=${join(here, 'copilot.mjs')}`, 'GRAFANA_INSTANCES=test=https://grafana.test.example.com,prod=https://grafana.example.com',
   'CLEARSKY_CURRENCY=EUR', 'CLEARSKY_FX_RATE=0.92', // made-up costs on the Usage page
@@ -213,9 +216,9 @@ const log = [
   { at: ago(0.6), where: 'github', what: 'git push to acme/payments-api (PAY-412-partial-refunds)', target: 'acme/payments-api', chats: chat, decided: 'auto' },
   { at: ago(0.5), where: 'github', what: 'POST acme/payments-api/pulls/479/comments/9911/replies', target: 'acme/payments-api', chats: chat, decided: 'auto' },
   { at: ago(0.5), where: 'github', what: 'POST acme/payments-api/pulls/479/comments/9912/replies', target: 'acme/payments-api', chats: chat, decided: 'auto' },
-  { at: ago(0.4), where: 'jira', what: "acli jira workitem transition --key PAY-412 --status 'In Review'", target: 'PAY-412', chats: chat, decided: 'auto' },
+  { at: ago(0.4), where: 'jira', what: 'twg jira workitem transition --id PAY-412 --transition-id 21', target: 'PAY-412', chats: chat, decided: 'auto' },
   { at: ago(0.3), where: 'grafana', what: "grafana logs test '{app=\"payments-api\"} |= \"refund\"'", target: 'test', chats: chat, decided: 'read', removed: 0 },
-  { at: ago(0.2), where: 'jira', what: "acli jira workitem create --project PAY --type Bug --summary 'Ledger CSV export rounds each line on its own'", target: 'PAY', chats: chat, decided: 'allowed' },
+  { at: ago(0.2), where: 'jira', what: "twg jira workitem create --space PAY --type Bug --summary 'Ledger CSV export rounds each line on its own'", target: 'PAY', chats: chat, decided: 'allowed' },
   { at: ago(3), where: 'github', what: 'POST acme/payments-api/pulls/482/reviews', target: 'acme/payments-api', chats: [{ id: 'demo-review-482' }], decided: 'allowed' },
 ];
 writeFileSync(join(conf, 'agent-writes.jsonl'), log.map((e) => JSON.stringify(e)).join('\n') + '\n');

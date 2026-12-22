@@ -4,7 +4,7 @@ Written 2026-10-29. This covers the shape of the system. The README covers setup
 
 ## Goal
 
-Clearsky is one local page that shows what needs your attention at work, and next to it a few personal things:
+Clearsky is a local app that shows, on one screen, what needs your attention at work, and next to it a few personal things:
 
 - **Work:** GitHub reviews and PRs, tickets and mentions from Jira or GitHub Issues (or none, see [Where your tickets live](trackers.md)), and plugins such as Slack.
 - **Personal:** school messages.
@@ -21,7 +21,7 @@ The chat next to it runs in GitHub Copilot CLI or Claude Code ([The agent behind
 | Command line | `bin/clearsky.mjs` | `clearsky` in a terminal: the summary, `serve`, `try`, `doctor`, `join`, `add` and the rest |
 | Server | `lib/app/server.mjs`, `lib/app/routes/*.mjs` | HTTP on 127.0.0.1: checks who asks (this machine's names, the page's token), then hands the request to the routes for setup, work, tickets, chats or plugins |
 | The server's parts | `lib/app/*.mjs` | what the server is made of, one job each: `config.mjs` (the settings in use, the plugins you added, the hours of your day), `services.mjs` (GitHub, Jira and the calendar set up with those settings), `work.mjs` (each source fetched and cached, the day plan, the Markdown summary), `chat-env.mjs` (what a chat runs with: the agent, its folders, repos and environment), `chat-hints.mjs` (what a chat is told when it starts), `chat-gate.mjs` (what a sandboxed chat asks before it reaches outside), `chat-builds.mjs` (its VM, jobs and their load), `chat.mjs` (the chat engine: starting an agent, turns, doors, background jobs, the watchdog), `chat-sessions.mjs` (the list of chats and what each belongs to), `chat-outputs.mjs` (the files a chat wrote), `standup.mjs`, `setup.mjs` (logins from Settings, team packs, doctor), `attention.mjs` (what's new, banners, read marks), `restart.mjs`, `plugin-admin.mjs`, `handoffs.mjs`, `commands.mjs` (`clearsky restart`, `app`, `docker`), `page.mjs` and `http.mjs` (the page and the answers as they are sent). Each imports only parts below it, and none imports the command line |
-| Modules | `lib/modules/*.mjs` | GitHub, Jira (through acli) and Calendar: each fetches its service, turns it into work items, and declares what it holds and reaches |
+| Modules | `lib/modules/*.mjs` | GitHub, Jira (through twg) and Calendar: each fetches its service, turns it into work items, and declares what it holds and reaches |
 | Item model | `lib/items.mjs` | the one kind of row every list draws, with the next step on each item |
 | Page | `web/index.html`, `web/css/app.css`, `web/js/*.js` | A menu and one work area: the Work list, an item in full, Copilot chats, Calendar, Stand-up and a page per extra source; the server puts the CSS and scripts inline, so there's no build step |
 | Settings | `web/settings.html`, `lib/settings.mjs` | writes `~/.config/clearsky/.env` (mode 600); never sends saved secrets back |
@@ -33,7 +33,7 @@ The chat next to it runs in GitHub Copilot CLI or Claude Code ([The agent behind
 
 ## Sources
 
-GitHub (through `gh`), Jira (through `acli`, never direct REST tokens) and the calendar are built in. Everything else, Slack and Grafana included, is a plugin (`plugins/`, [plugins.md](plugins.md)) or a source module with `name`, `label`, `area` (`work` or `personal`), `settings`, `fetch(ctx)` and optional hooks:
+GitHub (through `gh`), Jira (through `twg`, never direct REST tokens) and the calendar are built in. Everything else, Slack and Grafana included, is a plugin (`plugins/`, [plugins.md](plugins.md)) or a source module with `name`, `label`, `area` (`work` or `personal`), `settings`, `fetch(ctx)` and optional hooks:
 
 - `items`: rows for its panel;
 - `attention`: what should notify you when it's new;
@@ -86,7 +86,7 @@ Every access mode runs over ACP, so anything Copilot wants your OK for (each ste
 - **Secrets:** they never go back to the browser.
 - **School attachments:** served with `nosniff` and a sandbox CSP.
 
-[Remote access](remote-access.md) describes what would change to reach it from a phone.
+[How chats are fenced](sandbox.md) covers the agent's sandbox, the VM for builds and Docker, and the proxy. [Remote access](remote-access.md) describes what would change to reach it from a phone.
 
 ## Deliberate limits
 

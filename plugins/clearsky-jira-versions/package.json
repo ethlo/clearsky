@@ -1,7 +1,7 @@
 {
   "name": "clearsky-jira-versions",
-  "version": "1.0.5",
-  "description": "Clearsky plugin: Copilot chats add and remove Jira fix versions, after you OK it, through Atlassian's MCP server",
+  "version": "2.0.0",
+  "description": "Clearsky plugin: Copilot chats add and remove Jira fix versions, after you OK it, through Atlassian's Teamwork Graph CLI (twg)",
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.mjs"

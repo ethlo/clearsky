@@ -32,7 +32,7 @@ export { hiddenCalendars, planNow, moduleManifests, source, prReadKey, collect, 
 export { remoteRepo, findCheckout, worktreeFor } from '../lib/app/chat-env.mjs';
 export { JIRA_HINT, buildsWhere, buildsHint, typedPart, validRefs } from '../lib/app/chat-hints.mjs';
 export { jiraTargets } from '../lib/app/chat-gate.mjs';
-export { vmMaven, within } from '../lib/app/chat-builds.mjs';
+export { vmMaven, vmNpm, within } from '../lib/app/chat-builds.mjs';
 export { sessionTitle, linkSessions, itemSessionName } from '../lib/app/chat-sessions.mjs';
 export { standupText, standup } from '../lib/app/standup.mjs';
 export { pollAttention, keepAliveDelay } from '../lib/app/attention.mjs';
@@ -47,7 +47,7 @@ export { findBrowser, SOURCES, sourceCache };
 if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
   const args = process.argv.slice(2);
   if (args.includes('-h') || args.includes('--help')) {
-    console.log('usage: clearsky [--json] | clearsky try [--port N] [--no-open] | clearsky doctor [--json] | clearsky join [<team pack>] | clearsky team init <folder> [--name N] [--repo URL] [--links] | clearsky team export [--name N] [--links] | clearsky add <plugin> [--trust] [--yes] | clearsky remove <plugin> [--data] | clearsky plugins | clearsky update [<plugin>] | clearsky standup [--json] | clearsky serve [--port N] | clearsky restart [--now] [--wait MIN] [--port N] | clearsky app [--port N] | clearsky login jira|github | clearsky docker [up|start|down|logs|login|mounts] [--port N] | clearsky school-handover | clearsky jira-debug');
+    console.log('usage: clearsky [--json] | clearsky try [--port N] [--no-open] | clearsky doctor [--json] | clearsky join [<team pack>] | clearsky team init <folder> [--name N] [--repo URL] [--links] | clearsky team export [--name N] [--links] | clearsky add <plugin> [--trust] [--yes] | clearsky remove <plugin> [--data] | clearsky plugins | clearsky update [<plugin>] | clearsky standup [--json] | clearsky serve [--port N] | clearsky restart [--port N] | clearsky app [--port N] | clearsky login jira|github | clearsky docker [up|start|down|logs|login|mounts] [--port N] | clearsky school-handover | clearsky jira-debug');
   } else if (args[0] === 'try') {
     // Clearsky with made-up data, in this terminal: Ctrl+C stops it.
     const p = args.indexOf('--port');
@@ -103,9 +103,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.a
     await appCommand();
   } else if (args[0] === 'login' && ['jira', 'github'].includes(args[1])) {
     // The Settings logins, in this terminal: same browser handling (Windows browser under WSL).
-    const [bin, argv] = args[1] === 'jira' ? [config.jira.acli || 'acli', ['jira', 'auth', 'login', '--web']] : ['gh', ['auth', 'login', '--web', '--hostname', 'github.com', '--git-protocol', 'https']];
+    const [bin, argv] = args[1] === 'jira' ? [config.jira.twg, ['login', ...(config.jira.site ? ['--site', config.jira.site] : [])]] : ['gh', ['auth', 'login', '--web', '--hostname', 'github.com', '--git-protocol', 'https']];
     const code = await new Promise((done) => spawn(bin, argv, { stdio: 'inherit', env: loginEnv() }).on('exit', done).on('error', (e) => { console.error(`clearsky: ${e.code === 'ENOENT' ? `${bin} is not installed` : e.message}`); done(1); }));
-    if (code && args[1] === 'jira') console.error('\nIf acli said "authentication failed" before any browser opened: run `acli jira auth logout` and try again; `clearsky doctor` says what this machine is missing for the browser.');
+    if (code && args[1] === 'jira') console.error('\nIf twg found no browser, open the page it printed yourself; `twg doctor` and `clearsky doctor` say what this machine is missing.');
     process.exitCode = code || 0;
   } else if (args[0] === 'docker') {
     const p = args.indexOf('--port');

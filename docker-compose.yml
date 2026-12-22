@@ -3,7 +3,7 @@
 # use (Settings → Copilot) plus the tool folders you have, at the same paths as on your machine
 # (written to ~/.config/clearsky/docker-mounts.yml). Plain `docker compose up` mounts none.
 # Log in once, inside:  clearsky docker login
-# gh, acli and Copilot keep those logins in the container's own keyring, in
+# gh, twg and Copilot keep those logins in the container's own folders and keyring, in
 # ~/.config/clearsky/container/; your machine's keyring and logins aren't used or changed.
 # Anything extra goes in docker-compose.override.yml (yours, not in git).
 services:

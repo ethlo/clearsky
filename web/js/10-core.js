@@ -40,6 +40,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 // One icon set (24-unit line icons, drawn in the text colour): icon('inbox').
 const ICONS = {
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  board: '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="10" rx="1.5"/><rect x="17" y="4" width="4" height="13" rx="1.5"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   vm: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>',
   server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
@@ -108,12 +110,18 @@ function ago(iso) {
 
 const state = { plan: null };
 let pending = 0;
+// While data loads, the refresh button at the bottom of the menu turns quietly and says when it
+// last updated in its tooltip; the line next to it is only for things you did (saved, copied, failed).
 function busy(delta) {
   pending += delta;
-  $('#dot').classList.toggle('busy', pending > 0);
-  if (pending > 0) $('#status').textContent = 'Updating…';
-  else $('#status').textContent = `Updated ${hm(new Date())}`;
+  const b = $('#refresh');
+  b.classList.toggle('spin', pending > 0);
+  b.title = pending > 0 ? 'Updating…' : `Refresh everything · updated ${hm(new Date())}`;
 }
+// A note there goes away by itself after a while.
+let statusTimer;
+new MutationObserver(() => { clearTimeout(statusTimer); if ($('#status').textContent) statusTimer = setTimeout(() => { $('#status').textContent = ''; }, 10_000); })
+  .observe($('#status'), { childList: true, characterData: true, subtree: true });
 
 async function getJson(url) {
   const res = await fetch(url);
@@ -203,6 +211,7 @@ async function loadLinks() {
   try { cpLinks = await getJson('/api/copilot/links'); } catch { return; }
   renderToday();
   drawCtx();
+  if (typeof drawStage === 'function') drawStage();
   followAutoTurn();
   warmHistories(cpLinks.live);
 }
@@ -233,11 +242,12 @@ function looked() {
 }
 // Leaving the page counts as having looked; what arrives while you're away gets a dot.
 document.addEventListener('visibilitychange', () => { if (document.hidden) looked(); else { renderToday(); title(); } });
-// Coming back to the window: PR states change fast (a review, a merge, CI), so GitHub is checked
-// again then when it's over a minute old.
+// Coming back to the window: PR states change fast (a review, a merge, CI), so GitHub is asked
+// again then when it's over two minutes old. Not forced: the server hands every window the same
+// answer, and only fetches anew when its own copy is old (each fetch spends GitHub's budget).
 const backToWindow = () => {
   const at = Date.parse(state.github?.fetchedAt || 0);
-  if (!document.hidden && !loading.has('github') && Date.now() - at > 60_000) loadSource('github', true);
+  if (!document.hidden && !loading.has('github') && Date.now() - at > 120_000) loadSource('github', false);
 };
 document.addEventListener('visibilitychange', backToWindow);
 window.addEventListener('focus', backToWindow);
@@ -333,7 +343,7 @@ function view() {
 async function post(url, body) {
   const res = await fetchWithToken(url, { method: 'POST', body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { data });
   return data;
 }
 
@@ -382,6 +392,13 @@ function refFromUrl(url = '') {
   if (m) return { kind: 'gh', repo: m[1], number: Number(m[2]) };
   m = url.match(/\/browse\/([A-Z][A-Z0-9_]+-\d+)/);
   return m ? { kind: 'issue', key: m[1] } : null;
+}
+// The data a link to a ticket, PR or GitHub issue carries, so a click opens it here and
+// Ctrl/⌘-click opens the source (web/js/30-inbox.js).
+function refData(url = '') {
+  const r = refFromUrl(url);
+  if (!r) return '';
+  return r.kind === 'issue' ? ` data-issue="${esc(r.key)}"` : ` data-${r.kind}="${esc(`${r.repo}#${r.number}`)}"`;
 }
 function askButton(url, title) {
   return refFromUrl(url) ? `<button class="ask" data-ask="${esc(url)}" data-title="${esc(title)}" title="${AGENT}: ask about this or run a skill on it" aria-label="${AGENT} on this" aria-haspopup="menu">✦</button>` : '';
@@ -458,3 +475,40 @@ async function drawVpn() {
 }
 drawVpn();
 setInterval(() => { if (!document.hidden) drawVpn(); }, 60_000);
+
+// Logins that need you (lib/app/logins.mjs): an expired or missing login shows at the top of
+// the menu on every page, not only in Settings, and links to the page that logs it in again.
+async function drawLogins(now) {
+  let d = null;
+  try { d = await (await fetch(`/api/logins${now ? '?now' : ''}`, { cache: 'no-store' })).json(); } catch { return; }
+  drawRate(d.github);
+  const el = document.getElementById('login-alert');
+  if (!el) return;
+  const list = d.problems || [];
+  el.hidden = !list.length;
+  if (!list.length) return;
+  const one = list[0];
+  el.href = `/settings#plugins/${encodeURIComponent(one.page)}`;
+  el.title = `${list.map((p) => `${p.label}: ${p.why}`).join('\n')}\nNothing new comes in from ${list.length === 1 ? 'it' : 'them'} until you log in again.`;
+  el.innerHTML = `<span class="la-dot"></span><span class="la-t">${list.length === 1 ? `${esc(one.label)} ${esc(one.why)}` : `${list.length} logins need you`}</span><span class="la-go">Log in</span>`;
+}
+// GitHub's rate limit (lib/github-rate.mjs): a red line while Clearsky waits for it to reset, an
+// amber one while it runs low (refreshes then slow down). The numbers are on the Usage page.
+let githubRate = null;
+const RATE_NAMES = { graphql: 'GraphQL points', core: 'REST calls', search: 'searches' };
+function rateText(b) { return `${b.remaining.toLocaleString()} of ${b.limit.toLocaleString()} ${RATE_NAMES[b.resource] || b.resource} left${b.reset ? `, renews ${hm(new Date(b.reset))}` : ''}`; }
+function drawRate(r) {
+  githubRate = r || null;
+  const el = document.getElementById('rate-alert');
+  if (!el) return;
+  el.hidden = !r?.paused && !r?.low;
+  if (el.hidden) return;
+  el.classList.toggle('warn', !r.paused);
+  el.title = [r.paused ? `${r.paused.why}. Clearsky asks GitHub nothing until ${hm(new Date(r.paused.until))}; until then you see what it had.` : 'GitHub refreshes slow down to every 15 minutes until the budget renews.',
+    ...r.budgets.map(rateText), 'Your chats\' own gh and Copilot calls use the same budget.'].join('\n');
+  el.innerHTML = `<span class="la-dot"></span><span class="la-t">${r.paused ? `GitHub paused until ${esc(hm(new Date(r.paused.until)))}` : 'GitHub budget running low'}</span>`;
+  if (typeof renderUsage === 'function') renderUsage();
+}
+drawLogins();
+setInterval(() => { if (!document.hidden) drawLogins(); }, 60_000);
+window.addEventListener('focus', () => drawLogins(true));

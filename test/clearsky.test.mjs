@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 // Never your own settings, state or extra sources: bin/clearsky.mjs reads them from the home folder.
 process.env.HOME = mkdtempSync(join(tmpdir(), 'clearsky-home-'));
 process.env.CLEARSKY_POLL_MINUTES = '0';
-const acliLog = join(mkdtempSync(join(tmpdir(), 'clearsky-')), 'acli.log');
+const twgLog = join(mkdtempSync(join(tmpdir(), 'clearsky-')), 'twg.log');
 // Copilot's session folders: one work session (acme), one personal (no work repository).
 const copilotHome = mkdtempSync(join(tmpdir(), 'clearsky-copilot-'));
 mkdirSync(join(copilotHome, 'session-state', 'acp-session-1'), { recursive: true });
@@ -91,7 +91,7 @@ before(async () => {
   const base = `http://127.0.0.1:${server.address().port}`;
   Object.assign(process.env, {
     GITHUB_TOKEN: 'gh-test', GITHUB_API_URL: base, GITHUB_ORGS: 'acme',
-    ACLI_BIN: fileURLToPath(new URL('./fake-acli.mjs', import.meta.url)), FAKE_ACLI_LOG: acliLog,
+    TWG_BIN: fileURLToPath(new URL('./fake-twg.mjs', import.meta.url)), FAKE_TWG_LOG: twgLog,
     CLEARSKY_IGNORE_AUTHORS: 'dependabot[bot]',
     SLACK_API_URL: `${base}/slack`, CLEARSKY_SOURCES_DIR: fileURLToPath(new URL('../scripts/demo/sources', import.meta.url)),
     COPILOT_BIN: fileURLToPath(new URL('./fake-copilot.mjs', import.meta.url)), CLEARSKY_COPILOT_HOME: copilotHome,
@@ -135,14 +135,14 @@ test('collects GitHub, Jira and a Slack source into one view', async () => {
   assert.equal(search.auth, 'Bearer demo');
   assert.match(decodeURIComponent(search.url), /query=<@U1>[+ ]after:\d{4}-\d{2}-\d{2}/);
 
-  // GitHub search is scoped to the org; Jira went through acli and fell back after the rejected JQL.
+  // GitHub search is scoped to the org; Jira went through twg.
   const gql = seen.find((s) => s.json?.variables?.rr);
   assert.match(gql.json.variables.rr, /review-requested:me org:acme archived:false/);
-  const acliCalls = readFileSync(acliLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  assert.ok(acliCalls.every((a) => a[0] === 'jira' && (a.includes('--json') || a[1] === 'auth')));
-  assert.equal(d.jira.mentions[0].url.startsWith('https://acme.atlassian.net/'), true, 'links use the site, not acli\'s API host');
-  assert.ok(acliCalls.some((a) => a[a.indexOf('--jql') + 1]?.startsWith('comment ~ currentUser() AND updated >= -14d')));
-  assert.ok(!acliCalls.some((a) => a[2] === 'comment'), 'comments are read through workitem view');
+  const twgCalls = readFileSync(twgLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.ok(twgCalls.every((a) => a.includes('-o') && (a[0] === 'jira' || a[0] === 'auth')));
+  assert.equal(d.jira.mentions[0].url.startsWith('https://acme.atlassian.net/'), true, 'links use the site, not the API host');
+  assert.ok(twgCalls.some((a) => a[a.indexOf('--jql') + 1]?.startsWith('comment ~ currentUser() AND updated >= -14d')));
+  assert.ok(twgCalls.some((a) => a[2] === 'get' && a.includes('--comments')), 'comments are read with the ticket');
   assert.equal(d.jira.assigned[0].url, 'https://acme.atlassian.net/browse/OPS-1');
   assert.equal(d.jira.assigned[0].project, 'OPS');
   assert.equal(d.jira.mentions[0].url, 'https://acme.atlassian.net/browse/OPS-2?focusedCommentId=10');

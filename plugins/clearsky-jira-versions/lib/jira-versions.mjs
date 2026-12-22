@@ -1,28 +1,33 @@
-// Jira fix versions: Copilot chats add and take off a ticket's fix versions, after you OK the
-// change in the chat. acli (Clearsky's way into Jira) can't: `acli jira workitem edit` has no
-// fix-version flag and its JSON takes only summary, type, description, assignee and labels. So
-// this goes through Atlassian's remote MCP server with your own OAuth login (no API token), the
-// same way the Confluence plugin reads Confluence. `jira-versions …` in a chat comes here
-// through Clearsky's door (lib/broker.mjs, ../source.mjs); the login never goes in the sandbox.
+// Jira fix versions and transitions through Atlassian's Teamwork Graph CLI (`twg`): Copilot
+// chats add and take off a ticket's fix versions, after you OK the change in the chat, and see
+// which status moves a ticket allows. Chats could do both with the twg door itself; this one asks
+// once per command, showing every ticket's fix versions before and after. twg logs in with your
+// browser (OAuth, no API token) and its own admin setting, apart from Atlassian's MCP server.
+// `jira-versions …` in a chat comes here through Clearsky's door (lib/broker.mjs, ../source.mjs),
+// so twg runs here with your login, which never goes in the sandbox.
 //
-// Narrow by construction: the door reads a ticket and writes only its fixVersions field. A chat
-// can't call the server's other tools, so it can't change anything else in Jira this way.
-// Everything else (status, comments, labels) stays with acli.
-//
-// Tool names aren't hard-coded: the server's set changes between versions, so each step picks
-// the tool that fits by name and fills in only the arguments its schema has.
+// Narrow by construction: the door reads a ticket, lists its transitions and writes only its
+// fixVersions field. A chat can't run twg's other commands this way. Everything else (status,
+// comments, labels) goes through the twg door (`ticket …` or `twg jira …`).
+
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
 
 export const USAGE = `jira-versions show KEY…                  each ticket's fix versions
 jira-versions add VERSION KEY…           add a fix version, keeping the others
 jira-versions remove VERSION KEY…        take a fix version off
-jira-versions raw KEY                    what Jira's server sends for a ticket, as it is
+jira-versions transitions KEY            the status moves the ticket allows now
+jira-versions raw KEY                    what twg sends for a ticket's fix versions, as it is
 Several versions: VERSION can be "1.7.0,1.7.1". Changes ask in the chat first, one question
-for the whole command, showing each ticket before and after. Status moves stay with acli:
-acli jira workitem transition --key KEY --status "Done".`;
+for the whole command, showing each ticket before and after. Move a ticket with
+ticket move KEY "<status>".`;
 
 export const KEY = /^[A-Z][A-Z0-9_]{0,49}-\d{1,9}$/;
 // A version's name as Jira allows it: up to 255 characters, no control characters.
 const VERSION = /^[^\u0000-\u001f\u007f,]{1,255}$/;
+const keysOf = (rest) => [...new Set(rest.flatMap((a) => a.split(',')).map((k) => k.trim().toUpperCase()).filter(Boolean))];
 
 // The command a chat typed, checked: { cmd, versions?, keys } or { error }.
 export function parseCommand(argv) {
@@ -30,13 +35,13 @@ export function parseCommand(argv) {
   if (rest.some((a) => a.startsWith('--'))) return { error: `unknown option ${rest.find((a) => a.startsWith('--'))}` };
   switch (cmd) {
     case 'help': case '--help': case '-h': return { cmd: 'help' };
-    case 'raw': {
+    case 'raw': case 'transitions': {
       const k = String(rest[0] || '').trim().toUpperCase();
-      if (rest.length !== 1 || !KEY.test(k)) return { error: 'raw needs one ticket, like ABC-12' };
+      if (rest.length !== 1 || !KEY.test(k)) return { error: `${cmd} needs one ticket, like ABC-12` };
       return { cmd, keys: [k] };
     }
     case 'show': {
-      const keys = [...new Set(rest.flatMap((a) => a.split(',')).map((k) => k.trim().toUpperCase()).filter(Boolean))];
+      const keys = keysOf(rest);
       if (!keys.length) return { error: 'show needs one or more tickets, like ABC-12' };
       const bad = keys.find((k) => !KEY.test(k));
       if (bad) return { error: `${bad} is not a ticket key, like ABC-12` };
@@ -48,7 +53,7 @@ export function parseCommand(argv) {
       if (!versions.length || KEY.test(list.trim())) return { error: `${cmd} needs a version first, then the tickets: jira-versions ${cmd} 1.7.0 ABC-12 ABC-13` };
       const badV = versions.find((v) => !VERSION.test(v));
       if (badV) return { error: `"${badV}" is not a version name` };
-      const keys = [...new Set(ks.flatMap((a) => a.split(',')).map((k) => k.trim().toUpperCase()).filter(Boolean))];
+      const keys = keysOf(ks);
       if (!keys.length) return { error: `${cmd} needs one or more tickets after the version` };
       if (keys.length > 50) return { error: 'at most 50 tickets at a time' };
       const bad = keys.find((k) => !KEY.test(k));
@@ -59,50 +64,7 @@ export function parseCommand(argv) {
   }
 }
 
-// The tools this door uses, by name: the most specific match first.
-const PICK = {
-  sites: [/^getAccessibleAtlassianResources$/, /accessible.*resources|atlassian.*(sites|resources)/i],
-  read: [/^getJiraIssue$/, /^get.*jira.*issue$/i],
-  edit: [/^editJiraIssue$/, /^(edit|update).*jira.*issue$/i],
-  search: [/^searchJiraIssuesUsingJql$/, /^search.*jira.*jql$/i],
-};
-export function pickTool(tools = [], step) {
-  for (const re of PICK[step] || []) {
-    const t = tools.find((x) => x && typeof x.name === 'string' && re.test(x.name));
-    if (t) return t;
-  }
-  return null;
-}
-
-// Arguments for a tool, from what we have, keeping only the names its schema has.
-export function argsFor(tool, want) {
-  const props = tool?.inputSchema?.properties || {};
-  const has = (k) => Object.prototype.hasOwnProperty.call(props, k);
-  const out = {};
-  const put = (names, v) => { if (v === undefined || v === null) return; const k = names.find(has); if (k) out[k] = v; };
-  put(['cloudId'], want.cloudId);
-  put(['issueIdOrKey', 'issueKey', 'key'], want.key);
-  // fields as the schema wants it (a list, or one comma-separated string), or as `asString`.
-  if (want.fields && has('fields')) out.fields = Array.isArray(want.fields) && (want.asString || props.fields?.type === 'string') ? want.fields.join(',') : want.fields;
-  if (want.byKeys && has('fieldsByKeys')) out.fieldsByKeys = true;
-  // JSON (or Atlassian's ADF) rather than Markdown, which leaves fields like fixVersions out.
-  for (const k of ['responseContentFormat', 'responseFormat', 'contentFormat', 'format']) {
-    if (!want.json || !has(k)) continue;
-    const e = props[k]?.enum;
-    const pick = Array.isArray(e) ? e.find((x) => /^json$/i.test(x)) || e.find((x) => /json|adf|raw/i.test(x)) : 'adf';
-    if (pick) out[k] = pick;
-    break;
-  }
-  return out;
-}
-
-// A tool's answer as text: its text parts joined, else structured content as JSON.
-export function resultText(r) {
-  const parts = (r?.content || []).map((c) => (c.type === 'text' ? c.text : c.type === 'resource' && c.resource?.text ? c.resource.text : '')).filter(Boolean);
-  return parts.length ? parts.join('\n') : r?.structuredContent ? JSON.stringify(r.structuredContent) : '';
-}
-
-// JSON in a tool's answer: the whole text, a ```json block in it, or the outermost {…} or […].
+// JSON in twg's output: the whole text, a ```json block in it, or the outermost {…} or […].
 export function jsonIn(text) {
   const t = String(text || '').trim();
   const tries = [t, (t.match(/```(?:json)?\s*\n([\s\S]*?)```/) || [])[1]];
@@ -111,91 +73,80 @@ export function jsonIn(text) {
   return undefined;
 }
 
-// The first `fixVersions` anywhere in a JSON value ({ fields }, { issue: { fields } }, a list…).
-function findFixVersions(v, depth = 0) {
-  if (!v || typeof v !== 'object' || depth > 6) return undefined;
-  if (!Array.isArray(v) && Object.prototype.hasOwnProperty.call(v, 'fixVersions')) return v.fixVersions;
-  for (const x of Array.isArray(v) ? v : Object.values(v)) { const f = findFixVersions(x, depth + 1); if (f !== undefined) return f; }
+// In agent mode twg writes a large answer to a file and prints a YAML summary that names it
+// (`output_files: stdout: "…/stdout.json"`). That file, when it sits in the temp folder, else null.
+export function envelopeFile(text, { tmp = tmpdir() } = {}) {
+  const m = String(text || '').match(/^output_files:\s*\n(?:[ \t]+.*\n)*?[ \t]+stdout:\s*"?([^"\n]+?)"?\s*$/m);
+  if (!m) return null;
+  const p = resolve(m[1].replace(/^\$TMPDIR/, tmp));
+  return p.startsWith(resolve(tmp) + sep) || p.startsWith(`/tmp${sep}`) ? p : null;
+}
+
+// The first value of `name` anywhere in a JSON value ({ fields }, { data: { issues: [...] } }…).
+function find(v, name, depth = 0) {
+  if (!v || typeof v !== 'object' || depth > 8) return undefined;
+  if (!Array.isArray(v) && Object.prototype.hasOwnProperty.call(v, name)) return v[name];
+  for (const x of Array.isArray(v) ? v : Object.values(v)) { const f = find(x, name, depth + 1); if (f !== undefined) return f; }
   return undefined;
 }
 const versionList = (list) => list.map((v) => (typeof v === 'string' ? { name: v } : v)).filter((v) => v && typeof v.name === 'string' && v.name.trim())
   .map((v) => ({ ...(v.id != null && { id: String(v.id) }), name: v.name.trim() }));
 
-// A ticket's fix versions from what the server gave back: [{ id?, name }]. From JSON in any
-// wrapper, else a "Fix versions: 1.6.0, 1.7.0" line in Markdown. null when neither is there, so
-// the door doesn't guess and write over them.
-export function fixVersionsOf(r) {
-  for (const j of [r?.structuredContent, jsonIn(resultText(r))]) {
-    const f = findFixVersions(j);
-    if (f === undefined) continue;
-    if (f == null) return [];
-    if (Array.isArray(f)) return versionList(f);
-    if (typeof f === 'string') return versionList(f.split(',').map((x) => x.trim()));
-    return null;
-  }
-  const m = resultText(r).match(/^[\s>*|-]*\**\s*fix\s*versions?\s*\**\s*[:|]\s*\**\s*(.*?)\s*\|?\s*$/im);
-  if (!m) return null;
-  const line = m[1].replace(/\*\*/g, '').replace(/`/g, '').trim();
-  if (!line || /^(none|-|—|n\/a|\[\]|\(none\))$/i.test(line)) return [];
-  return versionList(line.split(',').map((x) => x.trim()));
+// A ticket's fix versions from twg's JSON: [{ id?, name }]. null when they aren't there, so the
+// door doesn't guess and write over them.
+export function fixVersionsOf(j) {
+  const f = find(j, 'fixVersions');
+  if (f === undefined) return null;
+  if (f == null) return [];
+  if (Array.isArray(f)) return versionList(f);
+  if (typeof f === 'string') return versionList(f.split(',').map((x) => x.trim()));
+  return null;
+}
+
+// The transitions twg lists for a ticket: [{ id, name, to }], `to` being the status it lands in.
+// Any list of objects with an id and a name will do, since the envelope may change.
+export function transitionsOf(j) {
+  const lists = [];
+  const walk = (v, depth = 0) => {
+    if (!v || typeof v !== 'object' || depth > 8) return;
+    if (Array.isArray(v)) {
+      if (v.length && v.every((x) => x && typeof x === 'object' && x.id != null && typeof x.name === 'string')) lists.push(v);
+      else v.forEach((x) => walk(x, depth + 1));
+      return;
+    }
+    for (const [k, x] of Object.entries(v)) if (k !== 'fields') walk(x, depth + 1);
+  };
+  walk(j);
+  // A list that names where each goes is the transitions list; else the first list found.
+  const list = lists.find((l) => l.some((x) => x.to)) || lists.find((l) => l.some((x) => /transition/i.test(JSON.stringify(Object.keys(x))))) || lists[0];
+  if (!list) return null;
+  return list.map((x) => ({ id: String(x.id), name: x.name.trim(), to: String((typeof x.to === 'string' ? x.to : x.to?.name) || x.toStatus?.name || x.status?.name || x.name).trim() }));
 }
 
 // What an answer looks like, with no values in it: for an error, so a chat can say what came back.
-export function shapeOf(r) {
-  const j = r?.structuredContent ?? jsonIn(resultText(r));
+export function shapeOf(j, text = '') {
   if (j && typeof j === 'object') {
     const keys = (o) => (Array.isArray(o) ? `a list of ${o.length}` : `keys ${Object.keys(o).slice(0, 15).join(', ')}`);
-    const f = j.fields || j.issue?.fields || j.data?.fields;
+    const f = j.fields || j.data?.fields || j.data?.issue?.fields;
     return `JSON with ${keys(j)}${j.data && typeof j.data === 'object' && !Array.isArray(j.data) ? `; data has ${keys(j.data)}` : ''}${f && typeof f === 'object' ? `; fields has ${keys(f)}` : ''}`;
   }
-  const text = resultText(r);
-  return text ? `text (not JSON), ${text.split('\n').length} lines` : 'nothing';
+  return text ? `text (not JSON), ${String(text).split('\n').length} lines` : 'nothing';
 }
 
-// The ways to ask for a ticket's fix versions, built from the tools' schemas and tried in turn
-// until one gives them; the first that works is used from then on. Atlassian's server answers in
-// Markdown by default and then sends `fields` empty, so each response format the schema lists
-// (Markdown last) is tried, with each `view` it lists, then JQL search for the one ticket.
-// Each way: { tool, args, key(args, key) } with the ticket key put in last.
-const enumOf = (tool, k) => (Array.isArray(tool?.inputSchema?.properties?.[k]?.enum) ? tool.inputSchema.properties[k].enum.map(String) : null);
-const FORMAT_KEYS = ['responseContentFormat', 'responseFormat', 'contentFormat', 'format'];
-export function waysFor(read, search = null, { cloudId = null, max = 16 } = {}) {
-  const ways = [], seen = new Set();
-  const add = (tool, args, key) => {
-    if (!tool) return;
-    const props = tool.inputSchema?.properties || {};
-    const clean = Object.fromEntries(Object.entries(args).filter(([k, v]) => v !== undefined && Object.prototype.hasOwnProperty.call(props, k)));
-    const id = `${tool.name} ${JSON.stringify(clean)}`;
-    if (seen.has(id) || ways.length >= max) return;
-    seen.add(id);
-    ways.push({ tool, args: clean, key });
-  };
-  const formats = (tool) => {
-    const k = FORMAT_KEYS.find((x) => Object.prototype.hasOwnProperty.call(tool?.inputSchema?.properties || {}, x));
-    if (!k) return [{}];
-    const e = enumOf(tool, k);
-    const vals = e ? [...e.filter((x) => !/markdown/i.test(x)).sort((x, y) => (/json/i.test(y) - /json/i.test(x)) || (/adf/i.test(y) - /adf/i.test(x))), ...e.filter((x) => /markdown/i.test(x))] : ['adf', 'json'];
-    return [...vals.map((v) => ({ [k]: v })), {}];
-  };
-  const views = (tool) => [...(enumOf(tool, 'view') || []).map((v) => ({ view: v })), {}];
-  const fieldsAs = (tool, list) => (tool?.inputSchema?.properties?.fields?.type === 'string' ? list.join(',') : list);
-  const only = (tool, o) => Object.fromEntries(Object.entries(o).filter(([k]) => Object.prototype.hasOwnProperty.call(tool.inputSchema?.properties || {}, k)));
-  const inRead = (args, k) => ({ ...args, ...only(read, { issueIdOrKey: k, issueKey: k, key: k }) });
-  const base = { cloudId: cloudId ?? undefined };
-  for (const f of formats(read)) add(read, { ...base, fields: fieldsAs(read, ['fixVersions']), ...f }, inRead);
-  for (const v of views(read)) for (const f of formats(read)) add(read, { ...base, fields: fieldsAs(read, ['fixVersions']), ...v, ...f }, inRead);
-  for (const f of formats(read)) add(read, { ...base, fields: fieldsAs(read, ['fixVersions']), fieldsByKeys: true, ...f }, inRead);
-  for (const f of formats(read)) add(read, { ...base, ...f }, inRead);
-  for (const f of formats(read)) add(read, { ...base, fields: fieldsAs(read, ['*all']), ...f }, inRead);
-  // Search by JQL for just that ticket: some servers send more fields there. Always tried, cap or not.
-  const reads = ways.splice(0);
-  const inSearch = (args, k) => ({ ...args, jql: `key = ${k}` });
-  for (const f of formats(search)) add(search, { ...base, fields: fieldsAs(search, ['fixVersions']), maxResults: 1, ...f }, inSearch);
-  return [...reads.slice(0, Math.max(1, max - ways.length)), ...ways];
+// What twg said went wrong, in its own words: the `error.message` of its JSON or YAML answer,
+// else stderr, else stdout. Short, on one line.
+export function errorOf({ stdout = '', stderr = '' } = {}) {
+  const j = jsonIn(stdout);
+  const fromJson = j && typeof j === 'object' ? (j.error?.message || j.message || (typeof j.error === 'string' ? j.error : '')) : '';
+  const fromYaml = String(stdout).match(/^\s*message:\s*"?(.+?)"?\s*$/m)?.[1] || '';
+  const repair = (j && typeof j === 'object' && j.error?.repair) || String(stdout).match(/^\s*repair:\s*"?(.+?)"?\s*$/m)?.[1] || '';
+  const said = fromJson || fromYaml || String(stderr).trim() || String(stdout).trim() || 'no output';
+  return `${said}${repair ? ` (${repair})` : ''}`.replace(/\s+/g, ' ').trim().slice(0, 600);
 }
+const AUTH = /not (logged|signed) in|log ?in again|twg login|unauthori[sz]ed|\b401\b|expired|no (auth )?profile|re-?authenticate/i;
 
-// The fix versions after the change, and whether anything changed. Names match as Jira's do,
-// ignoring case and spaces around them; versions kept are sent by id, new ones by name.
+// The change, and whether anything changed. Names match as Jira's do, ignoring case and spaces
+// around them; versions kept are sent by id, new ones by name.
 export function change(had, cmd, versions) {
   const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
   const after = cmd === 'add'
@@ -206,115 +157,154 @@ export function change(had, cmd, versions) {
 
 const names = (vs) => (vs.length ? vs.map((v) => v.name).join(', ') : '(none)');
 
-// The site as the server's cloudId: JIRA_MCP_SITE if set ("acme.atlassian.net" or a link), else
-// the one the login sees (asked once, then kept with the login).
+// The site as twg takes it with --site: "acme" or "acme.atlassian.net" (a link works too).
+// Empty: none is passed, and twg uses the site you picked when you logged in.
 export function siteFrom(text) {
-  const t = String(text || '').trim();
-  if (!t) return null;
-  try {
-    const u = new URL(/^https?:\/\//.test(t) ? t : `https://${t}`);
-    return /^[a-z\d][a-z\d.-]*\.[a-z]{2,}$/i.test(u.hostname) ? `https://${u.hostname.toLowerCase()}` : null;
-  } catch { return null; }
+  const t = String(text || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase();
+  return /^[a-z\d][a-z\d.-]*$/.test(t) ? t : null;
 }
 
-const siteError = (why) => Object.assign(new Error(`${why}. Set Jira site under Settings → Plugins → Jira versions (like acme.atlassian.net), or JIRA_URL for Clearsky's Jira`), { site: true });
-
-// The sites the server's site list names, as https://xyz.atlassian.net: from its structured
-// content or JSON text (a list, or { resources }, { sites } …), else any *.atlassian.net
-// address in the text. Each site once.
-export function sitesOf(r) {
-  const out = new Set();
-  const walk = (v, depth = 0) => {
-    if (!v || typeof v !== 'object' || depth > 4) return;
-    if (Array.isArray(v)) return v.forEach((x) => walk(x, depth + 1));
-    const u = typeof v.url === 'string' ? siteFrom(v.url) : null;
-    if (u) { out.add(u); return; }
-    for (const x of Object.values(v)) walk(x, depth + 1);
-  };
-  walk(r?.structuredContent);
-  const text = resultText(r);
-  if (!out.size) { try { walk(JSON.parse(text)); } catch { /* not JSON */ } }
-  if (!out.size) for (const m of text.matchAll(/\b[a-z\d][a-z\d-]*\.atlassian\.net\b/gi)) out.add(`https://${m[0].toLowerCase()}`);
-  return [...out];
+// Where twg is: TWG_BIN, else on PATH, else where its installer puts it.
+export function twgBin(env = {}, { home = homedir(), platform = process.platform, path = process.env.PATH || '', exists = existsSync } = {}) {
+  if (String(env.TWG_BIN || '').trim()) { const b = String(env.TWG_BIN).trim().replace(/^~(?=\/|$)/, home); return exists(b) ? b : null; }
+  const exe = platform === 'win32' ? 'twg.exe' : 'twg';
+  for (const d of path.split(platform === 'win32' ? ';' : ':').filter(Boolean)) if (exists(join(d, exe))) return join(d, exe);
+  const fallback = platform === 'win32' ? join(process.env.LOCALAPPDATA || join(home, 'AppData', 'Local'), 'Programs', 'twg', 'bin', exe) : join(home, '.local', 'bin', exe);
+  return exists(fallback) ? fallback : null;
 }
 
-// Runs a checked command with an MCP client ({ listTools(), callTool(name, args) }).
-// `ask(detail)` resolves true when you allowed the change in the chat.
-export function createVersions({ client, site = () => null, clearskySite = () => null, keepSite = () => {}, memo = { read: null }, scope = () => '', login = () => ({}) }) {
-  let toolsAt = 0, tools = null;
-  const list = async () => {
-    if (!tools || Date.now() - toolsAt > 10 * 60_000) { tools = await client.listTools(); toolsAt = Date.now(); }
-    return tools;
-  };
-  const need = (ts, step) => {
-    const t = pickTool(ts, step);
-    if (!t) throw new Error(`the server offers no tool to ${step === 'edit' ? 'edit' : 'read'} a Jira ticket to this login${step === 'edit' ? `: ${writeHelp(login())}` : ' (does the login have Jira? log in again under Settings → Plugins → Jira versions)'}`);
-    return t;
-  };
-  // The site: JIRA_MCP_SITE, else the Jira site Clearsky already uses (JIRA_URL, or the one acli
-  // is logged in to), else the one site the login sees. The server takes the site's address as
-  // its cloudId. Without one, nothing is sent: Jira would only answer with a validation error.
-  const cloudId = async (ts) => {
-    const s = site() || siteFrom(await Promise.resolve(clearskySite()).catch(() => null));
-    if (s) return s;
-    const t = pickTool(ts, 'sites');
-    if (!t) throw siteError('the server offers no tool to list the sites this login sees');
-    const r = await client.callTool(t.name, {});
-    if (r?.isError) throw siteError(`the server wouldn't list your sites (${said(r)})`);
-    const found = sitesOf(r);
-    if (found.length > 1) throw siteError(`this login sees ${found.length} sites (${found.map((x) => new URL(x).host).join(', ')})`);
-    if (!found.length) throw siteError('couldn\'t find a Jira site in what the server sent');
-    keepSite(found[0]);
-    return found[0];
-  };
-  const said = (r) => resultText(r).replace(/\s+/g, ' ').trim().slice(0, 600) || 'an error';
+export const INSTALL = 'curl -fsSL --retry 2 https://teamwork-graph.atlassian.com/cli/install | bash';
 
+// Runs a program: { code, stdout, stderr }. `onOutput(text, write)` sees output as it comes and
+// can answer on stdin (the login's questions).
+export function runProgram(bin, args, { timeout = 60_000, env = process.env, onOutput = null } = {}) {
+  return new Promise((done, fail) => {
+    const p = spawn(bin, args, { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '', stderr = '', over = false;
+    const timer = setTimeout(() => { over = true; p.kill(); }, timeout);
+    const write = (s) => { try { p.stdin.write(s); } catch { /* closed */ } };
+    const take = (which) => (b) => {
+      const s = b.toString();
+      if (which === 'out') stdout += s; else stderr += s;
+      if (stdout.length + stderr.length > 8 * 1024 * 1024) p.kill();
+      onOutput?.(s, write);
+    };
+    p.stdout.on('data', take('out'));
+    p.stderr.on('data', take('err'));
+    if (!onOutput) p.stdin.end();
+    p.on('error', (e) => { clearTimeout(timer); fail(e); });
+    p.on('close', (code) => { clearTimeout(timer); done({ code: over ? 124 : code ?? 1, stdout, stderr: over ? `${stderr}\n(timed out after ${Math.round(timeout / 1000)} s)` : stderr }); });
+  });
+}
+
+// twg's flags for a write, from `twg help describe "jira workitem update"`: the ticket flag and
+// the fields flag it lists. The docs' names when help says nothing.
+export function updateFlags(help = '') {
+  const has = (f) => new RegExp(`(^|[\\s"'\`,(\\[])${f.replace(/-/g, '\\-')}(?![\\w-])`).test(help);
+  const id = ['--id', '--key', '--issue-key', '--issue-id', '--workitem-id'].find(has) || '--id';
+  const fields = has('--fields-json') ? '--fields-json' : has('--field') ? '--field' : '--fields-json';
+  return { id, fields };
+}
+
+// twg, run as you, for the door's narrow set of commands. `exec(bin, args, opts)` is runProgram.
+export function createTwg({ env = () => ({}), exec = runProgram, readFile = (p) => readFileSync(p, 'utf8'), open = () => {} } = {}) {
+  let flags = null;
+  const bin = () => {
+    const b = twgBin(env());
+    if (!b) throw Object.assign(new Error(`twg (Atlassian's Teamwork Graph CLI) isn't installed. Install it in a terminal: ${INSTALL}, then log in under Settings → Plugins → Jira versions`), { auth: true, missing: true });
+    return b;
+  };
+  const site = () => siteFrom(env().JIRA_TWG_SITE);
+  // Your environment without twg's agent mode, so answers come as JSON on stdout.
+  const childEnv = () => { const e = { ...process.env, TWG_PLAIN_TUI: '1' }; delete e.TWG_AGENT_DEFAULTS; return e; };
+  const run = (args, opts = {}) => exec(bin(), args, { env: childEnv(), ...opts });
+
+  // A command whose answer is JSON: { json, text }. Throws with twg's own words when it fails.
+  async function call(args, { withSite = true } = {}) {
+    const r = await run([...args, ...(withSite && site() ? ['--site', site()] : []), '-o', 'json']);
+    if (r.code !== 0) {
+      const said = errorOf(r);
+      throw Object.assign(new Error(`twg ${args.slice(0, 3).join(' ')}: ${said}`), { auth: AUTH.test(said), said });
+    }
+    let text = r.stdout;
+    const file = envelopeFile(text);
+    if (file) { try { text = readFile(file); } catch { /* keep the summary */ } }
+    return { json: jsonIn(text), text };
+  }
+
+  return {
+    call,
+    // Each ticket's fix versions: { key, had } or { key, error }.
+    async fixVersions(key) {
+      try {
+        const { json, text } = await call(['jira', 'workitem', 'get', key, '--fields', 'fixVersions']);
+        const had = fixVersionsOf(json);
+        return had ? { key, had, json } : { key, error: `couldn't find its fix versions in what twg sent (${shapeOf(json, text)}); \`jira-versions raw ${key}\` shows it`, json, text };
+      } catch (e) { if (e.missing || e.auth) throw e; return { key, error: e.said ? `twg said: ${e.said}` : e.message }; }
+    },
+    async setFixVersions(key, fixVersions) {
+      if (!flags) {
+        const h = await run(['help', 'describe', 'jira workitem update']).catch(() => ({ stdout: '' }));
+        flags = updateFlags(`${h.stdout || ''}\n${h.stderr || ''}`);
+      }
+      const value = flags.fields === '--field' ? `fixVersions=${JSON.stringify(fixVersions)}` : JSON.stringify({ fixVersions });
+      return call(['jira', 'workitem', 'update', flags.id, key, flags.fields, value]);
+    },
+    // Without --transition-id twg only lists them: nothing moves.
+    async transitions(key) {
+      const { json, text } = await call(['jira', 'workitem', 'transition', '--id', key]);
+      const list = transitionsOf(json);
+      if (!list) throw new Error(`couldn't find transitions in what twg sent (${shapeOf(json, text)})`);
+      return list;
+    },
+    // Logged in: twg lists a profile. { loggedIn, detail }.
+    async status() {
+      let b;
+      try { b = bin(); } catch (e) { return { loggedIn: false, detail: 'twg is not installed', missing: true }; }
+      const r = await exec(b, ['auth', 'profile', 'list', '-o', 'json'], { env: childEnv(), timeout: 20_000 }).catch((e) => ({ code: 1, stdout: '', stderr: e.message }));
+      const j = jsonIn(r.stdout);
+      const list = Array.isArray(j) ? j : Array.isArray(j?.profiles) ? j.profiles : Array.isArray(j?.data?.profiles) ? j.data.profiles : Array.isArray(j?.data) ? j.data : null;
+      if (r.code !== 0 || (list && !list.length)) return { loggedIn: false, detail: 'not logged in' };
+      const first = list?.[0] || {};
+      const where = site() || first.site || first.siteUrl || first.cloudUrl || '';
+      return { loggedIn: true, detail: `logged in with twg${where ? `, ${String(where).replace(/^https?:\/\//, '').replace(/\/$/, '')}` : ''}` };
+    },
+    // `twg login` in the background: the page it names opens in your browser (as other logins do,
+    // so it works from WSL too), its "open a browser?" question gets "no", and it waits until
+    // you've accepted in the browser.
+    async login() {
+      let opened = false, asked = false;
+      const r = await run(['login', ...(site() ? ['--site', site()] : [])], { timeout: 5 * 60_000, onOutput: (s, write) => {
+        const url = s.match(/https:\/\/[^\s"'<>)\]]+/)?.[0];
+        if (url && !opened) { opened = true; open(url); }
+        if (!asked && /\b(y\/n|yes\/no)\b|\[[yYnN]\/[yYnN]\]|open (it |the )?(in (your|a|the) )?browser\?/i.test(s)) { asked = true; write('n\n'); }
+      } });
+      if (r.code !== 0) throw new Error(`twg login: ${errorOf(r)}`);
+      return { detail: 'Logged in with twg; chats can now see and change fix versions, after you OK each change.' };
+    },
+    async logout() { await run(['logout'], { timeout: 30_000 }).catch(() => {}); },
+  };
+}
+
+// Runs a checked command. `ask(detail)` resolves true when you allowed the change in the chat.
+export function createVersions({ twg }) {
   return {
     // { code, stdout, stderr, decided, target }
     async run(c, ask) {
       if (c.cmd === 'help') return { code: 0, stdout: USAGE, stderr: '', decided: 'read' };
-      const ts = await list();
-      const read = need(ts, 'read');
-      const edit = c.cmd === 'show' || c.cmd === 'raw' ? null : need(ts, 'edit');
-      const id = read.inputSchema?.properties?.cloudId || edit?.inputSchema?.properties?.cloudId ? await cloudId(ts) : null;
-      // Each ticket as it is now.
-      const now = [];
       const target = c.keys.join(', ');
-      const search = pickTool(ts, 'search');
-      const ways = waysFor(read, search, { cloudId: id });
-      for (const w of ways) w.id = `${w.tool.name} ${JSON.stringify(w.args)}`;
-      // The way that worked last goes first (kept as you go, ticket by ticket).
-      const ordered = () => (memo.read ? [...ways.filter((w) => w.id === memo.read), ...ways.filter((w) => w.id !== memo.read)] : ways);
-      const readOne = (w, key) => client.callTool(w.tool.name, w.key(w.args, key));
-      const label = (w) => `${w.tool.name} ${JSON.stringify({ ...w.args, cloudId: undefined })}`;
-      // What the server sends for one ticket, each way it can be asked: to see why a read fails.
+      if (c.cmd === 'transitions') {
+        const list = await twg.transitions(c.keys[0]);
+        const out = list.length ? list.map((t) => `${t.name}${t.to && t.to !== t.name ? ` → ${t.to}` : ''}`).join('\n') : '(no transitions from here)';
+        return { code: 0, stdout: `${c.keys[0]} can move by:\n${out}\n\nMove it with: ticket move ${c.keys[0]} "<status>"`, stderr: '', decided: 'read', target };
+      }
       if (c.cmd === 'raw') {
-        const schema = (t) => `${t.name} takes ${Object.entries(t.inputSchema?.properties || {}).map(([k, v]) => `${k}${v?.type ? `:${v.type}` : ''}${Array.isArray(v?.enum) ? `(${v.enum.join('|')})` : ''}`).join(', ')}`;
-        const out = [schema(read), ...(search ? [schema(search)] : []), `login scopes: ${scope() || '(not recorded)'}`, `asked for: ${login().asked || '(not recorded)'}`, `server offers: ${login().offered || '(not recorded)'}`, ''];
-        let first = null;
-        for (const w of ways) {
-          const r = await readOne(w, c.keys[0]);
-          const f = r?.isError ? null : fixVersionsOf(r);
-          out.push(`${label(w)} → ${r?.isError ? `error: ${said(r).slice(0, 200)}` : f ? `fix versions: ${names(f)}` : `none found (${shapeOf(r)})`}`);
-          if (!first && f) first = r;
-        }
-        const r = first || await readOne(ways[0], c.keys[0]);
-        const text = resultText(r) || JSON.stringify(r?.structuredContent ?? r ?? null);
-        return { code: 0, stdout: `${out.join('\n')}\n\n${text.length > 20_000 ? `${text.slice(0, 20_000)}\n… (cut)` : text}`, stderr: '', decided: 'read', target };
+        const t = await twg.fixVersions(c.keys[0]);
+        const text = t.json !== undefined ? JSON.stringify(t.json, null, 2) : String(t.text || t.error || '');
+        return { code: 0, stdout: `${t.error ? `${t.error}\n\n` : `fix versions: ${names(t.had)}\n\n`}${text.length > 20_000 ? `${text.slice(0, 20_000)}\n… (cut)` : text}`, stderr: '', decided: 'read', target };
       }
-      for (const key of c.keys) {
-        let r = null, had = null, answered = null, failed = null;
-        for (const w of ordered()) {
-          r = await readOne(w, key);
-          if (r?.isError) { failed ||= r; continue; }
-          answered = r;
-          had = fixVersionsOf(r);
-          if (had) { memo.read = w.id; break; }
-        }
-        if (!answered) { now.push({ key, error: `Jira said: ${said(failed)}` }); continue; }
-        r = had ? r : answered;
-        now.push(had ? { key, had } : { key, error: `couldn't find its fix versions in what Jira sent, asked ${ways.length} ways (${shapeOf(r)}); \`jira-versions raw ${key}\` shows each` });
-      }
+      const now = [];
+      for (const key of c.keys) now.push(await twg.fixVersions(key));
       if (c.cmd === 'show') {
         const out = now.map((t) => (t.error ? `${t.key}: ${t.error}` : `${t.key}: ${names(t.had)}`)).join('\n');
         return { code: now.some((t) => t.error) ? 1 : 0, stdout: out, stderr: '', decided: 'read', target };
@@ -330,90 +320,11 @@ export function createVersions({ client, site = () => null, clearskySite = () =>
       let failed = plan.some((t) => t.error);
       for (const t of todo) {
         const fixVersions = t.after.map((v) => (v.id ? { id: v.id } : { name: v.name }));
-        const r = await client.callTool(edit.name, argsFor(edit, { cloudId: id, key: t.key, fields: { fixVersions } }));
-        if (r?.isError) { failed = true; t.result = `not changed: Jira said: ${said(r)}`; } else t.result = `now ${names(t.after)}`;
+        try { await twg.setFixVersions(t.key, fixVersions); t.result = `now ${names(t.after)}`; }
+        catch (e) { if (e.missing) throw e; failed = true; t.result = `not changed: ${e.said ? `twg said: ${e.said}` : e.message}${e.auth || /permission|forbidden|not allowed|\b403\b|scope/i.test(e.said || '') ? '. If you can edit the ticket in Jira, your Atlassian admin may have turned writes off for twg (Administration → Connectors → Teamwork Graph CLI)' : ''}`; }
       }
       const out = plan.map((t) => (t.error ? `${t.key}: ${t.error}` : t.result ? `${t.key}: ${t.result}` : `${t.key}: ${names(t.had)} (unchanged)`)).join('\n');
       return { code: failed ? 1 : 0, stdout: out, stderr: '', decided: failed ? 'allowed, some failed' : 'allowed', target };
     },
-  };
-}
-
-// ---------------------------------------------------------------- the login
-
-// Why a login can't write, from what it asked for, what the server offers and what it granted.
-export function writeHelp({ asked = '', offered = '', scope = '' } = {}) {
-  const w = (s) => String(s || '').split(/\s+/).filter((x) => /^write:/i.test(x) && /jira/i.test(x));
-  const [a, o, g] = [w(asked), w(offered), w(scope)];
-  if (g.length) return `Atlassian granted ${g.join(' ')}, but offers this login no tool to edit tickets.`;
-  if (a.length) return `Clearsky asked for ${a.join(' ')} and Atlassian granted only ${scope || 'nothing it names'}. Your organization's admin may allow only reads through Atlassian's MCP server (Rovo MCP); ask them to allow Jira writes, then log in again.`;
-  if (o.length) return `the server offers ${o.join(' ')}, but it wasn't asked for: check Scopes (advanced), then log in again.`;
-  return `the server offers no Jira write scope${offered ? ` (it offers ${offered})` : ''}. Try Scopes (advanced) with write:jira:agent-interface added, then log in again.`;
-}
-
-export const DEFAULT_URL = 'https://mcp.atlassian.com/v2/mcp';
-// Fixed, as the client registered for it is kept with the login (Confluence's is 19877).
-export const REDIRECT = 'http://localhost:19878/oauth/callback';
-
-// Of the scopes the server lists, the ones that read and write Jira work, and staying logged
-// in. Nothing for Confluence or the rest of Atlassian.
-export function jiraScopes(supported = []) {
-  const keep = supported.filter((s) => (/jira/i.test(s) && /^(read|write):/i.test(s) && !/(admin|manage|delete)/i.test(s)) || ['offline_access', 'read:me', 'read:account'].includes(s));
-  return keep.join(' ');
-}
-
-export function options(env = {}) {
-  const scopes = String(env.JIRA_MCP_SCOPES || '').split(/[\s,]+/).filter(Boolean).join(' ');
-  return { url: String(env.JIRA_MCP_URL || '').trim() || DEFAULT_URL, site: siteFrom(env.JIRA_MCP_SITE), scope: scopes || jiraScopes };
-}
-
-// The login and the client, with Clearsky's MCP parts (lends.mcpOAuth, lends.mcpClient).
-// `store` keeps { access_token, refresh_token, …, client, site } in a file only you can read.
-export function createJiraVersionsMcp({ lends, store, open = (u) => lends.openUrl(u), fetchImpl = fetch, now = () => Date.now() }) {
-  const { login: oauthLogin, refresh, expiresSoon } = lends.mcpOAuth;
-  let opts = options({}), client = null, clientFor = '';
-  const use = (env) => { opts = options(env); };
-  const notIn = () => Object.assign(new Error('not logged in for Jira fix versions; log in under Settings → Plugins → Jira versions'), { auth: true });
-
-  async function token() {
-    let t = store.get();
-    if (!t?.access_token) throw notIn();
-    if (expiresSoon(t, now())) { t = await refresh(t, { fetchImpl, now: now() }); store.set(t); }
-    return t.access_token;
-  }
-  function mcp() {
-    if (!client || clientFor !== opts.url) {
-      client = lends.mcpClient.mcpClient({ url: opts.url, token, fetchImpl, onAuth: async () => {
-        const t = store.get();
-        if (!t?.refresh_token) throw Object.assign(new Error('Atlassian ended the login; log in again under Settings → Plugins → Jira versions'), { auth: true });
-        store.set(await refresh(t, { fetchImpl, now: now() }));
-      } });
-      clientFor = opts.url;
-    }
-    return { listTools: () => client.tools(), callTool: (n, a) => client.callTool(n, a) };
-  }
-  const memo = { read: null }; // the way of reading that worked, kept while Clearsky runs
-  const versions = () => createVersions({ client: mcp(), memo, scope: () => store.get()?.scope || '', login: () => store.get() || {}, site: () => opts.site || store.get()?.site || null, clearskySite: () => lends.jiraSite?.(), keepSite: (site) => { const t = store.get(); if (t) store.set({ ...t, site }); } });
-
-  return {
-    use,
-    status() {
-      const t = store.get();
-      if (!t?.access_token) return { loggedIn: false, detail: 'not logged in' };
-      const site = opts.site || t.site;
-      return { loggedIn: true, detail: `logged in ${new Date(t.at).toLocaleDateString()}${site ? `, ${new URL(site).host}` : ''}` };
-    },
-    async login() {
-      const had = store.get();
-      const t = await oauthLogin({ mcpUrl: opts.url, client: had?.client, redirectUri: REDIRECT, scope: opts.scope, open, clientName: 'Clearsky', fetchImpl, now });
-      store.set({ ...t, site: null });
-      client = null;
-      const ts = await mcp().listTools();
-      if (pickTool(ts, 'read') && pickTool(ts, 'edit')) return { detail: 'Logged in; chats can now change fix versions, after you OK it.' };
-      return { detail: `Logged in, but read only: ${writeHelp(t)}` };
-    },
-    // The client registered stays, so the next login doesn't register another.
-    logout() { const t = store.get(); store.set(t?.client ? { client: t.client } : null); client = null; },
-    run: (cmd, ask) => versions().run(cmd, ask),
   };
 }

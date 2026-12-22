@@ -37,20 +37,32 @@ function usageBars(rows, label, title) {
   }).join('')}</div>`;
 }
 
+// GitHub's hourly budgets as GitHub last reported them (lib/github-rate.mjs, via /api/logins).
+function ghRateBlock() {
+  const r = githubRate;
+  if (!r?.budgets?.length) return '';
+  const row = (b) => {
+    const pct = b.limit ? Math.round(100 * b.remaining / b.limit) : 0;
+    return `<div class="u-row" title="${esc(`${b.used.toLocaleString()} used${b.reset ? `, renews ${hm(new Date(b.reset))}` : ''}`)}"><span class="u-name">${esc(RATE_NAMES[b.resource] || b.resource)}</span><b>${esc(b.remaining.toLocaleString())} / ${esc(b.limit.toLocaleString())}</b><span class="u-cost">${pct}% left</span></div>`;
+  };
+  return `<h2 class="u-h">GitHub API <small>${r.paused ? `paused until ${esc(hm(new Date(r.paused.until)))}` : 'this hour, shared with your chats\' gh and Copilot'}</small></h2>
+    <div class="u-list">${r.budgets.map(row).join('')}</div>`;
+}
+
 function renderUsage() {
   const el = $('#usage');
   if (!el || $('#v-usage').hidden) return;
   const d = usageData;
   if (!d) { el.innerHTML = skeleton(3); return; }
-  if (d.error) { el.innerHTML = `<div class="err">${esc(d.error)}</div>`; return; }
+  if (d.error) { el.innerHTML = ghRateBlock() + `<div class="err">${esc(d.error)}</div>`; return; }
   // Credits are Copilot's; Claude Code's usage is in your Claude or Anthropic account.
-  if (d.agent && d.agent !== 'copilot' && !d.calls) { el.innerHTML = '<div class="empty">Usage is counted for Copilot chats only. Your chats run in Claude Code, which keeps its own count in your Claude or Anthropic account.</div>'; return; }
-  if (!d.calls) { el.innerHTML = '<div class="empty">No credits used yet. Copilot records them in each chat\'s session log, and they show up here after a chat\'s first answer.</div>'; return; }
+  if (d.agent && d.agent !== 'copilot' && !d.calls) { el.innerHTML = ghRateBlock() + '<div class="empty">Usage is counted for Copilot chats only. Your chats run in Claude Code, which keeps its own count in your Claude or Anthropic account.</div>'; return; }
+  if (!d.calls) { el.innerHTML = ghRateBlock() + '<div class="empty">No credits used yet. Copilot records them in each chat\'s session log, and they show up here after a chat\'s first answer.</div>'; return; }
   const tile = (name, n, c, tip) => `<div class="ut" title="${esc(tip)}"><small>${name}</small><b>${esc(fmtCr(n))}</b><span>${esc(costText(c)) || '&nbsp;'}</span></div>`;
   const day = (s) => new Date(`${s}T12:00:00`);
   const r = d.rates || {};
   const rate = r.currency ? (r.rate ? `1 USD = ${r.rate.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${r.currency}${r.rateFrom === 'live' ? ` (live${r.rateDate ? `, ${r.rateDate}` : ''})` : ''}` : `no rate for ${r.currency} yet`) : '';
-  el.innerHTML = `
+  el.innerHTML = ghRateBlock() + `
     <div class="ut-row">
       ${tile('Today', d.today, d.cost.today, 'Since midnight')}
       ${tile('This week', d.week, d.cost.week, 'Since Monday')}
