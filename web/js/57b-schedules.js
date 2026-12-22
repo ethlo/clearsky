@@ -16,7 +16,7 @@ function schedForm(s) {
   const v = s || { name: '', whenText: 'weekdays 08:30', cwd: '', prompt: '' };
   return `<form class="sc-form" data-sc-form="${esc(s?.id || 'new')}">
     <label>Name<input name="name" required maxlength="80" value="${esc(v.name)}" placeholder="Morning CI check"></label>
-    <label>When<input name="when" required value="${esc(v.whenText)}" placeholder="weekdays 08:30"><small>weekdays 08:30 · daily 7:00 · mon,thu 16:15 · every 2h</small></label>
+    <label>When<input name="when" required value="${esc(v.whenText)}" placeholder="weekdays 08:30"><small>weekdays 08:30 · mon,thu 16:15 · every 2h · every 15m · cron 0 9 * * 1-5</small></label>
     <label>Folder<input name="cwd" value="${esc(v.cwd || '')}" placeholder="${esc(chat.cwd || '~/dev/your-repo')} (optional)"><small>Where the chat works; empty: your first folder.</small></label>
     <label class="wide">What the chat should do<textarea name="prompt" required rows="4" data-talk spellcheck="true" placeholder="Check CI on my open PRs. For each failing one, find the cause and say what you'd change. Don't push anything.">${esc(v.prompt)}</textarea></label>
     <div class="sc-fb"><button type="submit" class="icon-btn small primary">${s ? 'Save' : 'Add schedule'}</button><button type="button" class="icon-btn small" data-sc-cancel>Cancel</button><span class="sc-err"></span></div></form>`;
