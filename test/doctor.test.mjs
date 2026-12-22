@@ -52,3 +52,13 @@ test('chats start Sandboxed only where srt and what it uses are there', () => {
   assert.equal(canSandbox({ platform: 'darwin', has: (n) => n === 'rg', srt: all }), true);
   assert.equal(canSandbox({ platform: 'win32', has: all, srt: all }), false, 'Windows only through WSL');
 });
+
+test('in Clearsky\'s Docker image, the doctor says plainly what the sandbox would add, not how to install srt', async () => {
+  const list = await checks({ platform: 'linux', env: { CLEARSKY_IN_CONTAINER: '1' }, nodeVersion: '22.13.0', has: () => true, srt: async () => true, run: fakeRun({}) });
+  const box = list.find((c) => c.id === 'srt');
+  assert.equal(box.ok, false);
+  assert.match(box.detail, /only fence.*gate.*without asking/);
+  assert.equal(box.fix, undefined);
+  assert.ok(!list.some((c) => c.id === 'sandbox-tools'));
+  assert.equal(ready(list), ready(list.filter((c) => c.id !== 'srt')), 'a warning, not a blocker');
+});
