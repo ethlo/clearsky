@@ -99,7 +99,7 @@ CLEARSKY_CF_ACCESS_EMAIL=you@example.com         # optional: who may come in, be
 
 - Requests to `127.0.0.1` and `localhost` work as before, with no token.
 - Requests to an allowed name need a valid `Cf-Access-Jwt-Assertion`: signed with one of the team's keys, for this team and application, not expired, and for an allowed email. Anything else gets 403, the page included. An allowed name without the two Access settings gets 403 too, so a tunnel without Access fails closed.
-- Paths under `/hooks/` skip the token and the page token: they are for webhooks, and each such route checks a secret of its own.
+- Paths under `/hooks/` skip the token and the page token: they are for webhooks, and each such route checks a secret of its own. Today that is `POST /hooks/run/<schedule id>` (Schedules → Add webhook), with the schedule's secret as `Authorization: Bearer <secret>`. Cloudflare Access sits in front of the tunnel too, so a sender outside (Grafana Cloud, say) needs a second Access application for the path `/hooks/` with a Bypass policy; a Grafana on your network can call `http://127.0.0.1:7777` or the machine directly instead.
 - Any other host name gets 421, as before.
 
 ## Changes to Clearsky, in order

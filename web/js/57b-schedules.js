@@ -16,7 +16,7 @@ function schedForm(s) {
   const v = s || { name: '', whenText: 'weekdays 08:30', cwd: '', prompt: '' };
   return `<form class="sc-form" data-sc-form="${esc(s?.id || 'new')}">
     <label>Name<input name="name" required maxlength="80" value="${esc(v.name)}" placeholder="Morning CI check"></label>
-    <label>When<input name="when" required value="${esc(v.whenText)}" placeholder="weekdays 08:30"><small>weekdays 08:30 · mon,thu 16:15 · every 2h · every 15m · cron 0 9 * * 1-5</small></label>
+    <label>When<input name="when" required value="${esc(v.whenText)}" placeholder="weekdays 08:30"><small>weekdays 08:30 · mon,thu 16:15 · every 2h · every 15m · cron 0 9 * * 1-5 · on webhook</small></label>
     <label>Folder<input name="cwd" value="${esc(v.cwd || '')}" placeholder="${esc(chat.cwd || '~/dev/your-repo')} (optional)"><small>Where the chat works; empty: your first folder.</small></label>
     <label class="wide">Only when<select name="check">${checkOptions(v.watch?.check)}</select><small>Nothing picked: a chat every time. A check runs a fixed query first, with no AI, and a chat starts only when it finds something.</small></label>
     <div class="wide sc-watch" data-sc-watch>${watchFields(v.watch)}</div>
@@ -67,14 +67,21 @@ function drawSchedules() {
     const check = s.watch && (schedData.checks || []).find((c) => c.id === s.watch.check);
     const watchLine = s.watch ? `<div class="sc-note">Watches: ${esc(check ? `${check.pluginLabel}: ${check.label}` : s.watch.check)}${s.watch.params?.env ? ` in ${esc(s.watch.params.env)}` : ''}${s.watch.params?.query ? ` · <code>${esc(s.watch.params.query)}</code>` : ''} · then ${s.watch.then === 'notify' ? 'tells you' : 'starts a chat'}</div>` : '';
     const approveLine = s.needsApproval ? `<div class="sc-note"><span class="lbl amber"><i></i>Needs your approval</span> This check reads ${esc(s.watch.params?.env || 'an environment')}, which asks every time. Approve this exact check to let it run; changing it asks again.</div>` : '';
-    return `<div class="sc-r${s.paused ? ' paused' : ''}"><div class="ho-m"><div class="ho-t">${esc(s.name)} <span class="sc-when">${icon('clock', 12)}${esc(s.whenText)}</span></div>${watchLine}${approveLine}
-      <div class="ho-s">${s.paused || allPaused ? 'Paused' : s.next ? `Next ${esc(whenAt(s.next))}` : ''}${s.cwd ? ` · ${esc(tilde(s.cwd))}` : ''}
-        ${last ? ` · Last <span class="lbl ${tone}"><i></i>${esc(txt)}</span> ${esc(ago(last.at))}` : ''}</div>
+    // Its webhook (lib/webhooks.mjs): the URL to give Grafana's contact point, and its secret.
+    const hookUrl = s.hook ? `${(schedData.hookBases || [])[0] || ''}/hooks/run/${s.id}` : '';
+    const hookLine = s.hook ? `<div class="sc-note sc-hook">Webhook: POST <code>${esc(hookUrl)}</code> with <code>Authorization: Bearer …</code>
+      <button class="link" data-sc-copy="${esc(hookUrl)}">Copy URL</button> <button class="link" data-sc-copy="${esc(s.hook.secret)}">Copy secret</button>
+      <button class="link" data-sc="hook-new" data-id="${esc(s.id)}" title="A new secret; the old one stops working">New secret</button>${s.when?.webhook ? '' : ` <button class="link" data-sc="hook-off" data-id="${esc(s.id)}">Turn off</button>`}
+      ${(schedData.hookBases || []).length > 1 ? `<br>From outside: <code>${esc(schedData.hookBases.slice(1).map((b) => `${b}/hooks/run/${s.id}`).join(', '))}</code>` : ''}</div>` : '';
+    return `<div class="sc-r${s.paused ? ' paused' : ''}"><div class="ho-m"><div class="ho-t">${esc(s.name)} <span class="sc-when">${icon('clock', 12)}${esc(s.whenText)}</span></div>${watchLine}${approveLine}${hookLine}
+      <div class="ho-s">${s.paused || allPaused ? 'Paused' : s.when?.webhook ? 'When its webhook is called' : s.next ? `Next ${esc(whenAt(s.next))}` : ''}${s.cwd ? ` · ${esc(tilde(s.cwd))}` : ''}
+        ${last ? ` · Last <span class="lbl ${tone}"><i></i>${esc(txt)}</span> ${esc(ago(last.at))}${last.detail?.hook ? ' from its webhook' : ''}` : ''}</div>
       ${last?.note && !waitsOk ? `<div class="sc-note">${esc(last.note)}</div>` : ''}</div>
       <div class="ho-a">${last?.session ? `<button class="icon-btn small" data-ho-chat="${esc(last.session)}" data-cwd="${esc(last.cwd || s.cwd || '')}">Open chat</button>` : ''}
         ${s.needsApproval ? `<button class="icon-btn small primary" data-sc="approve" data-id="${esc(s.id)}">Approve check</button>` : ''}
         <button class="icon-btn small" data-sc="run" data-id="${esc(s.id)}"${running ? ' disabled' : ''}>${running ? 'Running…' : 'Run now'}</button>
         <button class="icon-btn small" data-sc="${s.paused ? 'resume' : 'pause'}" data-id="${esc(s.id)}">${s.paused ? 'Resume' : 'Pause'}</button>
+        ${s.hook ? '' : `<button class="icon-btn small" data-sc="hook-on" data-id="${esc(s.id)}" title="A URL that starts this run when called, say by a Grafana alert">Add webhook</button>`}
         <button class="icon-btn small" data-sc-edit="${esc(s.id)}">Edit</button>
         <button class="icon-btn small only" data-sc="remove" data-id="${esc(s.id)}" title="Remove this schedule" aria-label="Remove">✕</button></div></div>`;
   }).join('');
@@ -98,6 +105,8 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-sc-cancel]')) { schedEdit = null; drawSchedules(); return; }
   const ed = e.target.closest('[data-sc-edit]');
   if (ed) { schedEdit = ed.dataset.scEdit; drawSchedules(); return; }
+  const cp = e.target.closest('[data-sc-copy]');
+  if (cp) { navigator.clipboard?.writeText(cp.dataset.scCopy).then(() => { const was = cp.textContent; cp.textContent = 'Copied'; setTimeout(() => { cp.textContent = was; }, 1500); }, () => {}); return; }
   const b = e.target.closest('[data-sc]');
   if (!b) return;
   b.disabled = true;
