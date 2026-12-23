@@ -91,7 +91,8 @@ document.addEventListener('click', (e) => {
 }, true);
 // The chat header's chip, and its Talk/Task switch: only a task goes into the review loop (a
 // DONE: line starts a review), gets a chip and a card on the Tasks board. A chat started on a
-// ticket or PR is a task unless you switch it.
+// ticket or PR is a task unless you switch it; any other becomes one when it says DONE: with a
+// change, unless you made it a talk.
 function drawStage() {
   const el = $('#chat-stage');
   if (!el) return;
@@ -106,7 +107,7 @@ function drawStage() {
   k.setAttribute('aria-pressed', String(kind === 'task'));
   k.title = kind === 'task'
     ? 'A task: its work is reviewed when it says DONE:, and it shows on the Tasks board. Click to make it a talk.'
-    : 'A talk: no automatic reviews, not on the Tasks board. Click to make it a task.';
+    : 'A talk: not on the Tasks board. If it changes code and says DONE:, it becomes a task and is reviewed, unless you made it a talk yourself. Click to make it a task.';
 }
 $('#chat-kind').onclick = async () => {
   const id = chat.session, now = cpLinks.kinds?.[id];

@@ -64,7 +64,7 @@ function nextAct(t) {
 // gets into the loop in one click.
 function boardTalks(list) {
   if (!list.length) return '';
-  return `<details class="bd-talks"${boardData?.tasks?.length ? '' : ' open'}><summary>Recent talks <small>${list.length}</small> <span class="hint">chats that aren't tasks: no automatic reviews, not on the board</span></summary>
+  return `<details class="bd-talks"${boardData?.tasks?.length ? '' : ' open'}><summary>Recent talks <small>${list.length}</small> <span class="hint">chats that aren't tasks: not on the board; one that changes code and says it's done becomes a task</span></summary>
     <ul>${list.map((x) => `<li><i class="bd-dot s-${esc(x.status)}"></i><a href="#copilot" data-bd-open="${esc(x.id)}" data-cwd="${esc(x.cwd || '')}">${esc(x.title)}</a><small>${esc(shortAgo(x.updatedAt))}</small>
       <button type="button" class="icon-btn small" data-bd-promote="${esc(x.id)}" title="Make it a task: it goes into the review loop and onto the board">Make it a task</button></li>`).join('')}</ul></details>`;
 }
@@ -93,7 +93,7 @@ function renderBoard() {
     <select class="qf${f.done ? ' on' : ''}" data-bd="done" aria-label="Done tasks" title="A done task drops off the board a day after it was done">${[['', 'Done: last day'], ['all', 'Done: all'], ['none', 'Done: none']].map(([k, v]) => `<option value="${k}"${f.done === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
     ${Object.entries(f).some(([k, v]) => v !== BOARD_DEFAULT[k]) ? '<button type="button" class="qf-clear" data-bd-clear>Clear filters</button>' : ''}</div>`;
   const talks = boardTalks(d.talks || []);
-  if (!all.length) { box.innerHTML = `${bar}<p class="hint bd-empty">No tasks yet. A chat started on a ticket or PR is a task; any other chat is a talk until you make it one. Start one with New task, or make one of your talks a task below.</p>${talks}`; return; }
+  if (!all.length) { box.innerHTML = `${bar}<p class="hint bd-empty">No tasks yet. A chat started on a ticket or PR is a task; any other chat is a talk until you make it one or it changes code and says it's done. Start one with New task, or make one of your talks a task below.</p>${talks}`; return; }
   const count = (id) => list.filter((t) => t.column === id).length;
   const older = all.filter((t) => oldDone(t) && shown(t, { ...f, done: 'all' })).length;
   const where = d.tracker === 'github' ? 'GitHub' : d.tracker === 'jira' ? 'Jira' : 'the PR';
