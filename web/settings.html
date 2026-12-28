@@ -380,6 +380,7 @@
     <label for="VPN_CHECK">VPN check<span class="more">A host or URL. Off the VPN it either can't be reached or refuses you with 403, as many work sites do at their load balancer. Then the menu says <b>VPN off</b>, the plugins ticked below pause instead of failing, plugins' doors (Grafana) say so, and the agent is told to ask you to connect. Clearsky never runs the VPN itself.</span></label>
     <input id="VPN_CHECK" data-key="VPN_CHECK" spellcheck="false" placeholder="the first host a plugin names, such as your first Grafana">
     <p class="hint">A host behind your work VPN.</p>
+    <p class="hint" id="vpn-now"></p>
     <label for="VPN_NEEDED_BY">Plugins that need the VPN</label>
     <input id="VPN_NEEDED_BY" data-key="VPN_NEEDED_BY" data-pick="plugins" spellcheck="false">
     <div class="row"><button class="save" data-keys="VPN_CHECK,VPN_NEEDED_BY">Save</button><span class="msg"></span></div>
@@ -685,7 +686,12 @@ function render(s) {
   const vp = s.vpn || {};
   $('#VPN_CHECK').value = vp.check || '';
   $('#VPN_NEEDED_BY').value = vp.neededBy || '';
-  fetch('/api/vpn').then((r) => r.json()).then((v) => state($('#vpn-state'), v.known ? v.up : null, !v.known ? 'not checked' : v.up ? 'on' : 'off')).catch(() => {});
+  // Checked afresh here, with what it found, so a wrong answer shows its reason.
+  fetch('/api/vpn?now').then((r) => r.json()).then((v) => {
+    state($('#vpn-state'), v.known ? v.up : null, !v.known ? 'not checked' : v.up ? 'on' : 'off');
+    $('#vpn-now').textContent = !v.known ? 'Nothing to check against: set a host above, or add a Grafana environment.'
+      : `Checked ${v.host} at ${new Date(v.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: ${v.why || (v.up ? 'it answered' : 'no answer')}.`;
+  }).catch(() => {});
   const cp = s.copilot || {};
   $('#AGENT_FOLDERS').value = cp.folders || '';
   // In the container, a folder exists only if docker-compose mounts it.
