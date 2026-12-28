@@ -230,6 +230,14 @@ test('PR status: who has the ball', async () => {
   const botThread = (extra = {}) => ({ isResolved: false, ...extra, comments: { nodes: [{ author: bot }] } });
   assert.deepEqual(status({ reviewThreads: { nodes: [botThread(), botThread()] } }), { label: 'In review rounds', detail: '2 Copilot comments', owner: 'me', tone: 'warn' });
   assert.equal(label({ reviewThreads: { nodes: [botThread({ isResolved: true })] } }), 'Ready for a reviewer', 'rounds done');
+  // Asked again (by you, or by itself after a push): reviewing, whatever it left last round.
+  assert.deepEqual(status({ reviewRequests: { nodes: [{ requestedReviewer: bot }] }, reviewThreads: { nodes: [botThread()] } }),
+    { label: 'In review rounds', detail: 'Copilot reviewing', owner: 'others', tone: 'wait' });
+  // Its comments from before your latest push count as answered, as a person's do; newer ones are yours.
+  const dated = (h) => ({ isResolved: false, comments: { nodes: [{ createdAt: hoursAgo(h), author: bot }] } });
+  const pushed = { commits: { nodes: [{ commit: { committedDate: hoursAgo(1), statusCheckRollup: { state: 'SUCCESS' } } }] } };
+  assert.equal(label({ ...pushed, reviewThreads: { nodes: [dated(2), dated(3)] } }), 'Ready for a reviewer', 'pushed since Copilot\'s comments');
+  assert.deepEqual(status({ ...pushed, reviewThreads: { nodes: [dated(2), dated(0.5)] } }), { label: 'In review rounds', detail: '1 Copilot comment', owner: 'me', tone: 'warn' });
   // Threads you answered last, or that are outdated, aren't yours.
   const thread = (login, extra = {}) => ({ isResolved: false, ...extra, comments: { nodes: [{ author: { __typename: 'User', login } }] } });
   assert.equal(label({ ...asked, reviewThreads: { nodes: [thread('me'), thread('anna', { isOutdated: true })] } }), 'Waiting for review');
@@ -383,6 +391,45 @@ test('sources: fresh data as is, older data at once with a new fetch behind it, 
     release();
     assert.deepEqual(await old, { v: 3 }, 'too old to show: waits');
   } finally { delete SOURCES.swrTest; sourceCache.delete('swrTest'); }
+});
+
+test('sources: a low GitHub budget holds GitHub data back from the poll, but not from your Refresh', async () => {
+  const { source, SOURCES, sourceCache } = await import('../bin/clearsky.mjs');
+  const rate = await import('../lib/github-rate.mjs');
+  const real = SOURCES.github, cached = sourceCache.get('github');
+  let n = 0;
+  SOURCES.github = async () => ({ v: ++n });
+  try {
+    sourceCache.set('github', { at: Date.now() - 5 * 6e4, data: { v: 0 } });
+    rate.noteAnswer(new Headers({ 'x-ratelimit-resource': 'graphql', 'x-ratelimit-limit': '5000', 'x-ratelimit-remaining': '400', 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 1800) }), 200);
+    assert.ok(rate.low());
+    assert.deepEqual(await source('github', true), { v: 0 }, 'the poll: kept while the budget is low');
+    assert.equal(n, 0);
+    assert.deepEqual(await source('github', 'user'), { v: 1 }, 'Refresh: what GitHub says now');
+  } finally { rate.reset(); SOURCES.github = real; if (cached) sourceCache.set('github', cached); else sourceCache.delete('github'); }
+});
+
+test('sources: after a change, freshenSoon fetches again; a chat\'s change only fetches data over 2 minutes old', async (t) => {
+  const { freshenSoon, SOURCES, sourceCache } = await import('../bin/clearsky.mjs');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let n = 0;
+  SOURCES.freshTest = async () => ({ v: ++n });
+  const tick = async (ms) => { t.mock.timers.tick(ms); for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
+  try {
+    sourceCache.set('freshTest', { at: Date.now() - 10_000, data: { v: 0 } });
+    freshenSoon('freshTest', 1000, true);
+    await tick(1000);
+    assert.equal(n, 0, 'a chat\'s change: data 10 s old is kept');
+    freshenSoon('freshTest', 1000, 'user');
+    freshenSoon('freshTest', 1000, 'user');
+    await tick(1000);
+    assert.equal(n, 1, 'your own move: fetched at once, two in a row share one fetch');
+    assert.deepEqual(sourceCache.get('freshTest').data, { v: 1 });
+    sourceCache.get('freshTest').at -= 3 * 6e4;
+    freshenSoon('freshTest', 1000, true);
+    await tick(1000);
+    assert.equal(n, 2, 'a chat\'s change: data over 2 minutes old is fetched again');
+  } finally { delete SOURCES.freshTest; sourceCache.delete('freshTest'); }
 });
 
 test('logins are kept alive at random times, 30 minutes to 2 hours apart', async () => {

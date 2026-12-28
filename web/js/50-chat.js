@@ -132,7 +132,8 @@ function itemIndex() {
 // Jira status of a ticket that isn't in your lists, fetched for the chat header and kept a
 // couple of minutes, so a refresh (or reopening the chat) shows where it is now.
 const ctxTickets = new Map();
-const ctxPrs = new Set();
+// When each PR in a chat's header was last checked for merged or closed: again after two minutes.
+const ctxPrs = new Map();
 function ctxTicketStatus(key) {
   const hit = ctxTickets.get(key);
   if (hit && Date.now() - hit.at < 120_000) return hit.data;
@@ -167,7 +168,7 @@ function drawCtx() {
     const url = info.url || (k.startsWith('pr:') ? `https://github.com/${label.replace('#', '/pull/')}` : k.startsWith('gh:') ? `https://github.com/${label.replace('#', '/issues/')}`
       : jiraBaseGuess() ? `${jiraBaseGuess()}/browse/${label}` : '');
     // Whether it's still open: a PR merged since the lists loaded can't take reviewers.
-    if (k.startsWith('pr:') && !ctxPrs.has(label)) { ctxPrs.add(label); preview({ dataset: { pr: label } }).then((d) => { notePrState(label, d); if (prClosed.has(label)) drawCtx(); }); }
+    if (k.startsWith('pr:') && !(Date.now() - (ctxPrs.get(label) || 0) < 120_000)) { ctxPrs.set(label, Date.now()); preview({ dataset: { pr: label } }).then((d) => { notePrState(label, d); if (prClosed.has(label)) drawCtx(); }); }
     const shut = prClosed.get(label);
     const st = info.status ? info : k.startsWith('issue:') ? ctxTicketStatus(label) || {} : {};
     const mine = !shut && k.startsWith('pr:') && (state.github?.myPrs || []).some((p) => `pr:${p.repo}#${p.number}` === k);
