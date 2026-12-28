@@ -5,8 +5,8 @@ import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
-import { parseManifest, parseSpec, addPlugin, removePlugin, listPlugins, loadPlugins, migrateBundled, readRegistry, fetchPlugin, readManifest, codeDir, BUNDLED, treeHash,
-  sourceKey, withRef, pinOf, ghCredential, remoteRefs, checkPlugin, updatePlugin, preparePlugin, reachChanges, versionOf, readCatalog, bundledDir, PLUGIN_LENDS, offered } from '../lib/plugins.mjs';
+import { parseManifest, parseSpec, addPlugin, removePlugin, listPlugins, loadPlugins, readRegistry, fetchPlugin, readManifest, codeDir, BUNDLED, treeHash,
+  sourceKey, withRef, pinOf, ghCredential, remoteRefs, checkPlugin, updatePlugin, preparePlugin, reachChanges, versionOf, readCatalog, bundledDir, retiredText } from '../lib/plugins.mjs';
 import { sandboxedSource, runPlugin, pluginSrtSettings, cleanEnv, srtWrap, srtCli } from '../lib/plugin-sandbox.mjs';
 const srtCliInstalled = () => !!srtCli();
 import { hook, asList } from '../lib/sources.mjs';
@@ -224,40 +224,21 @@ test('names are one each, and Clearsky\'s own can\'t be taken', async () => {
   assert.ok(errors.some((e) => /built-in source/.test(e)));
 });
 
-test('School, once part of Clearsky, is a plugin now: added for you if it was set up', () => {
-  const p = paths();
-  assert.deepEqual(migrateBundled({ FLYT_SCHOOL_KEY: 'eksempel' }, { paths: p }), ['flyt']);
-  assert.deepEqual(readRegistry(p.registry).plugins.flyt.run, 'inside');
-  // Once: after that, what you added or removed stays.
-  removePlugin('flyt', { paths: p });
-  assert.deepEqual(migrateBundled({ FLYT_SCHOOL_KEY: 'eksempel' }, { paths: p }), []);
-  const q = paths();
-  assert.deepEqual(migrateBundled({}, { paths: q }), []);
-  assert.deepEqual(readRegistry(q.registry).plugins, {});
-});
-
-test('a source that becomes a plugin later (Grafana) is offered once to lists from before', async () => {
-  const p = paths();
-  mkdirSync(join(p.registry, '..'), { recursive: true });
-  // A list from before `offered`: School was offered then, and you removed it since.
-  writeFileSync(p.registry, JSON.stringify({ plugins: {} }));
-  assert.deepEqual(migrateBundled({ FLYT_SCHOOL_KEY: 'x', GRAFANA_INSTANCES: 'test=https://g.example.com' }, { paths: p }), ['grafana']);
-  assert.deepEqual(Object.keys(readRegistry(p.registry).plugins), ['grafana']);
-  removePlugin('grafana', { paths: p });
-  assert.deepEqual(migrateBundled({ GRAFANA_INSTANCES: 'test=https://g.example.com' }, { paths: p }), []);
-});
-
-test('a retired plugin says what to use instead, and its old name adds the new one', async () => {
-  const p = paths();
+test('a retired plugin says why, and what to use instead when another plugin does it', async () => {
+  const p = paths(), here = tmp('bundled');
+  writeFileSync(join(here, 'catalog.json'), JSON.stringify({ plugins: [], retired: [
+    { name: 'rain', use: 'weather', why: 'Rain is retired.' }, { name: 'versions', why: 'Versions are built in now.' }] }));
   mkdirSync(dirname(p.registry), { recursive: true });
-  writeFileSync(p.registry, JSON.stringify({ plugins: { slack: { from: 'slack', kind: 'bundled', version: '1.0.0', run: 'inside' } } }));
-  const err = (await loadPlugins({ paths: p })).errors[0];
-  assert.match(err, /retired/);
-  assert.match(err, /clearsky add slack-mcp --trust`\), then remove slack/);
-  assert.match(listPlugins({ paths: p }).added[0].problem, /slack-mcp/);
-  await assert.rejects(updatePlugin('slack', { paths: p }), /retired/);
-  assert.match(parseSpec('slack').url, /\/clearsky-slack-mcp\.git$/);
-  assert.ok(listPlugins({ paths: p }).available.some((x) => x.name === 'slack-mcp'));
+  writeFileSync(p.registry, JSON.stringify({ plugins: { rain: { from: 'rain', kind: 'bundled', version: '1.0.0', run: 'inside' } } }));
+  assert.match(listPlugins({ paths: p, bundled: here }).added[0].problem, /Rain is retired\. Add weather .*clearsky add weather --trust`\), then remove rain/);
+  await assert.rejects(updatePlugin('rain', { paths: p, bundled: here }), /retired/);
+  assert.match(retiredText('versions', here), /^Versions are built in now\. Remove versions .*clearsky remove versions/);
+  assert.equal(retiredText('weather', here), null);
+});
+
+test('the old Jira versions plugin is retired', () => {
+  assert.match(retiredText('jira-versions'), /twg/);
+  assert.equal(readCatalog().some((c) => c.name === 'jira-versions'), false);
 });
 
 test('every plugin in the catalog has its folder here, a valid manifest, a pin on its version, and loads', async () => {
@@ -282,7 +263,7 @@ test('every plugin in the catalog has its folder here, a valid manifest, a pin o
   assert.deepEqual(errors, []);
   assert.equal(sources.get('flyt').panel.title, 'School');
   assert.ok(treeHash(bundledDir('flyt')).startsWith('sha256-'));
-  assert.deepEqual(listPlugins({ paths: p }).available.map((a) => [a.name, a.kind]), [['jira-versions', 'bundled']], 'only the folder that has no repo yet');
+  assert.deepEqual(listPlugins({ paths: p }).available, [], 'every folder here has a repo');
 });
 
 test('a plugin added from its folder here moves to its own repo; once the folder is gone it says so', async () => {
@@ -415,12 +396,4 @@ test('what a new version reaches that the old one didn\'t', () => {
   const c = reachChanges(was, parseManifest({ name: 'ww', hosts: ['a.example.com', 'b.example.com'], settings: { W_URL: { label: 'u' }, W_KEY: { label: 'k', secret: true } } }));
   assert.deepEqual([c.hosts, c.settings, c.wider], [['b.example.com'], ['W_KEY'], true]);
   assert.equal(reachChanges(was, parseManifest({ name: 'ww', hosts: ['a.example.com'], settings: { W_URL: {}, W_SITE: { label: 's' } } })).wider, false);
-});
-
-test('a plugin offers what Clearsky asks for by name; the last offer wins', () => {
-  assert.equal(offered('test-offer'), null);
-  PLUGIN_LENDS.offer('test-offer', () => 1);
-  PLUGIN_LENDS.offer('test-offer', () => 2);
-  PLUGIN_LENDS.offer('test-offer', 'not a function');
-  assert.equal(offered('test-offer')(), 2);
 });

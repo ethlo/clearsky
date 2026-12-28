@@ -47,19 +47,19 @@ test('merges the iCal link and GNOME Online Accounts, and survives one of them f
   const url = `http://127.0.0.1:${server.address().port}/basic.ics`;
   const home = gnomeHome();
   try {
-    const broken = await calendar({ HOME: home, CALENDAR_EMAIL: 'me@work.test', CALENDAR_ICS_URL: url });
+    const broken = await calendar({ HOME: home, CALENDAR_EMAIL: 'me@work.test', GOOGLE_CALENDAR_ICS: url });
     assert.deepEqual(broken.sources, ['GNOME Online Accounts']);
     assert.match(broken.errors['iCal link'], /404/);
     assert.deepEqual(broken.events.map((e) => e.title), ['Planning', 'Retro']);
 
     feed = `BEGIN:VCALENDAR\r\n${ics('a', 'Planning', 13)}\r\n${ics('c', 'Lunch talk', 11)}\r\nEND:VCALENDAR\r\n`;
-    const both = await calendar({ HOME: home, CALENDAR_EMAIL: 'me@work.test', CALENDAR_ICS_URL: url });
+    const both = await calendar({ HOME: home, CALENDAR_EMAIL: 'me@work.test', GOOGLE_CALENDAR_ICS: url });
     assert.deepEqual(both.sources, ['iCal link', 'GNOME Online Accounts']);
     assert.equal(both.errors, undefined);
     assert.deepEqual(both.events.map((e) => e.title), ['Lunch talk', 'Planning', 'Retro'], 'deduped by uid and start');
 
     feed = null;
-    const none = await calendar({ HOME: mkdtempSync(join(tmpdir(), 'clearsky-empty-')), CALENDAR_ICS_URL: url });
+    const none = await calendar({ HOME: mkdtempSync(join(tmpdir(), 'clearsky-empty-')), GOOGLE_CALENDAR_ICS: url });
     assert.match(none.error, /404/);
   } finally {
     server.close();
