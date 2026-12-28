@@ -242,12 +242,16 @@ function looked() {
 }
 // Leaving the page counts as having looked; what arrives while you're away gets a dot.
 document.addEventListener('visibilitychange', () => { if (document.hidden) looked(); else { renderToday(); title(); } });
-// Coming back to the window: PR states change fast (a review, a merge, CI), so GitHub is asked
-// again then when it's over two minutes old. Not forced: the server hands every window the same
-// answer, and only fetches anew when its own copy is old (each fetch spends GitHub's budget).
+// Coming back to the window: PR and ticket states change fast (a review, a merge, CI, a move in
+// Jira), so GitHub and Jira are asked again then when their data is over two minutes old. Not
+// forced: the server hands every window the same answer, and only fetches anew when its own copy
+// is old (each GitHub fetch spends its budget).
 const backToWindow = () => {
-  const at = Date.parse(state.github?.fetchedAt || 0);
-  if (!document.hidden && !loading.has('github') && Date.now() - at > 120_000) loadSource('github', false);
+  if (document.hidden) return;
+  for (const name of ['github', 'jira']) {
+    const at = Date.parse(state[name]?.fetchedAt || 0);
+    if (state[name] && !state[name].disabled && !loading.has(name) && Date.now() - at > 120_000) loadSource(name, false);
+  }
 };
 document.addEventListener('visibilitychange', backToWindow);
 window.addEventListener('focus', backToWindow);

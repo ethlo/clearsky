@@ -112,6 +112,8 @@ const hasSkill = (n) => (chat.info?.skills || []).some((s) => s.name === n);
 // What GitHub and Jira say about a ticket whose PR isn't in your lists: the PRs that carry its
 // key (/api/issue/KEY/prs) and the ticket itself. Fetched by the item page and the chat header.
 const ticketPrs = new Map(), ticketInfo = new Map();
+// A ticket's status from Jira itself, asked within the last two minutes (PREVIEW_FOR).
+const ticketFresh = (k) => Date.now() - (ticketInfo.get(k)?.seenAt || 0) < 120_000;
 function loadTicketPrs(key) {
   const hit = ticketPrs.get(key);
   if (hit && Date.now() - hit.at < 120_000) return hit.promise;

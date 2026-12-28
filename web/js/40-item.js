@@ -104,7 +104,7 @@ async function renderItem() {
   draw();
   // Tickets this PR is about, and PRs for this ticket, that aren't in your lists: ask Jira and GitHub.
   const unknown = [...(it.issue && it.kind !== 'ticket' ? [it.issue] : []), ...rel.filter((x) => x.issue && x.kind !== 'ticket').map((x) => x.issue)];
-  unknown.filter((k) => !ticketInfo.has(k)).forEach((k) => preview({ dataset: { issue: k } }).then((d) => { if (!d.error) { ticketInfo.set(k, d); draw(); } }));
+  unknown.filter((k) => !ticketFresh(k)).forEach((k) => preview({ dataset: { issue: k } }).then((d) => { if (!d.error) { ticketInfo.set(k, { ...d, seenAt: Date.now() }); draw(); } }));
   if (it.issue && !rel.some((x) => x.pr)) loadTicketPrs(it.issue).then(draw);
   if (!ref) return;
   const d = await preview({ dataset: ref });
@@ -115,7 +115,7 @@ async function renderItem() {
     // The status and when it changed are in the lines above; here, who wrote it and how big it is.
     facts = `${tone === 'red' && !standsHtml(it, rel) ? `<span class="bad">${label}</span>` : ''}<span>by ${esc(d.author)}</span><span>+${d.size.additions} −${d.size.deletions} in ${d.size.files} files</span>`;
   } else {
-    ticketInfo.set(ref.issue, { ...ticketInfo.get(ref.issue), ...d });
+    ticketInfo.set(ref.issue, { ...ticketInfo.get(ref.issue), ...d, seenAt: Date.now() });
     facts = `${d.type ? `<span>${esc(d.type)}</span>` : ''}<span>${d.assignee ? `Assignee: ${esc(d.assignee)}` : 'Unassigned'}</span><span>${esc(fixText(d))}</span>${d.priority ? `<span>${esc(d.priority)} priority</span>` : ''}${d.reporter ? `<span>Reporter: ${esc(d.reporter)}</span>` : ''}`;
   }
   // A ticket's description comes as HTML the server built from Jira's own format (every tag its
@@ -505,6 +505,16 @@ function renderToday() {
   renderNow(); renderNav(); renderExtra();
   if (!$('#v-list').hidden) renderList();
   if (!$('#v-calendar').hidden) renderCalendar();
+  freshenItem();
+}
+// The item page open while new data lands: drawn again from the new data when anything on it
+// changed (its status, reviews, CI), instead of showing what it was when you opened it.
+function freshenItem() {
+  if (location.hash !== '#item' || !curItem || curItem.reader || curItem.kind === 'session' || curItem.kind === 'linked') return;
+  const now = inboxItems().find((x) => x.k === curItem.k);
+  if (!now || (now.stamp === curItem.stamp && JSON.stringify(now.data) === JSON.stringify(curItem.data))) return;
+  curItem = { ...curItem, ...now };
+  renderItem();
 }
 
 // ---------------------------------------------------------------- Stand-up
@@ -578,17 +588,21 @@ async function loadStandup(force) {
 
 // ---------------------------------------------------------------- hover cards
 
-const hc = $('#hc'), previews = new Map();
+// A ticket's or PR's own answer (status, state, description) for hover cards, its page and the
+// chat header: asked again once it's PREVIEW_FOR old, so a window left open for days still shows
+// where things stand now, not where they stood when you first looked.
+const hc = $('#hc'), previews = new Map(), PREVIEW_FOR = 120_000;
 let hcFor = null, showTimer = null, hideTimer = null;
 
 function preview(el) {
   const key = el.dataset.issue || el.dataset.pr;
-  if (!previews.has(key)) {
+  const hit = previews.get(key);
+  if (!hit || Date.now() - hit.at > PREVIEW_FOR) {
     const url = el.dataset.issue ? `/api/issue/${encodeURIComponent(key)}`
       : `/api/pr?repo=${encodeURIComponent(key.split('#')[0])}&number=${key.split('#')[1]}`;
-    previews.set(key, getJson(url).catch((e) => ({ error: e.message })));
+    previews.set(key, { at: Date.now(), promise: getJson(url).catch((e) => { previews.delete(key); return { error: e.message }; }) });
   }
-  return previews.get(key);
+  return previews.get(key).promise;
 }
 
 const statusTone = (c) => (c === 'done' ? 'green' : c === 'indeterminate' ? 'blue' : 'gray');

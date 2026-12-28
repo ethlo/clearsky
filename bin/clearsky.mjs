@@ -30,7 +30,7 @@ import { restartCommand, healthCommand, openInBrowser, appCommand, dockerCommand
 import { serve } from '../lib/app/server.mjs';
 export { userEnvFile, parseWorkdays, tracker, backend, clock, nextStandup, previousStandup } from '../lib/app/config.mjs';
 export { prPreview, issuePreview } from '../lib/app/services.mjs';
-export { hiddenCalendars, planNow, moduleManifests, source, prReadKey, collect, toMarkdown } from '../lib/app/work.mjs';
+export { hiddenCalendars, planNow, moduleManifests, source, freshenSoon, prReadKey, collect, toMarkdown } from '../lib/app/work.mjs';
 export { remoteRepo, findCheckout, worktreeFor } from '../lib/app/chat-env.mjs';
 export { JIRA_HINT, buildsWhere, buildsHint, typedPart, validRefs } from '../lib/app/chat-hints.mjs';
 export { jiraTargets } from '../lib/app/chat-gate.mjs';
