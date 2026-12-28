@@ -41,6 +41,7 @@ test('a new chat is told where its memory is, and not to change it', () => {
   assert.match(h, /in ~\/\.local\/share\/clearsky\/memory\/memory\.md/);
   assert.match(h, /Never change that file yourself/);
   assert.match(h, /```remember\n/);
+  assert.match(h, /Don't suggest notes about how Clearsky's sandbox, VM/);
   assert.match(memoryHint(file, '', home), /empty so far/);
   assert.equal(memoryDir({ CLEARSKY_MEMORY_DIR: '/x' }, home), '/x');
 });

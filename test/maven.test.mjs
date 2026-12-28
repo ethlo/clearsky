@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { mavenServers, serverHosts, sandboxSettingsXml, mavenSandbox, withSandboxProxy, pomHosts, forgetHosts, PROXY_TOKEN_ENV,
-  hostSettingsXml, profilesActiveHere, mergeGlobalSettings, projectSettingsPath, localRepository } from '../lib/maven.mjs';
+  hostSettingsXml, profilesActiveHere, mergeGlobalSettings, projectSettingsPath, localRepository, sandboxRepoArgs, mavenCache } from '../lib/maven.mjs';
 import { mavenSettings, mavenExports } from '../lib/vm.mjs';
 import { vmMaven } from '../bin/clearsky.mjs';
 import { srtSettings } from '../lib/sandbox.mjs';
@@ -308,4 +308,16 @@ test("a repository URL with a property from another pom in the line still gets i
     <repositories><repository><id>acme-releases</id><url>\${acme.host}/releases</url></repository></repositories></project>`);
   assert.deepEqual(pomHosts([join(repo, 'app')], { depth: 0 }).get('acme-releases'), ['artifacts.acme.example']);
   assert.deepEqual(pomHosts([join(repo, 'other')], { depth: 0 }).get('acme-own'), ['own.acme.example']);
+});
+
+test('sandboxed Maven downloads into Clearsky\'s folder and reads your repository after it', () => {
+  const home = mkdtempSync(join(tmpdir(), 'm2tail-'));
+  assert.equal(mavenCache(home), join(home, '.cache', 'clearsky', 'vm', 'm2'));
+  assert.equal(sandboxRepoArgs({ home, xml: '' }),
+    `-Dmaven.repo.local=${join(home, '.cache/clearsky/vm/m2')} -Dmaven.repo.local.tail=${join(home, '.m2/repository')} -Dmaven.repo.local.tail.ignoreAvailability=true`);
+  // Your own <localRepository> is the one read.
+  assert.match(sandboxRepoArgs({ home, xml: '<settings><localRepository>/data/m2</localRepository></settings>' }), /-Dmaven\.repo\.local\.tail=\/data\/m2 /);
+  // MAVEN_ARGS is split on spaces: no half paths.
+  assert.equal(sandboxRepoArgs({ home: '/home/a b', xml: '' }), '');
+  assert.equal(sandboxRepoArgs({ home, xml: '', cache: join(home, '.m2/repository') }), '');
 });
