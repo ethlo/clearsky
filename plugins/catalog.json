@@ -1,5 +1,5 @@
 {
-  "about": "Plugins that have a home of their own. `clearsky add <name>` adds one from here, at the version pinned below. Each folder next to this file is that plugin's code, kept here until its repo exists; scripts/split-plugins.mjs turns a folder into a repo. `retired` names plugins that are gone, and what to use instead.",
+  "about": "Plugins that have a home of their own. `clearsky add <name>` adds one from here, at the version pinned below. Each folder next to this file is that plugin's code, kept here until its repo exists; scripts/split-plugins.mjs turns a folder into a repo. `retired` names plugins that are gone, why, and what to use instead (`use`, when another plugin does it).",
   "plugins": [
     {
       "name": "flyt",
@@ -30,9 +30,8 @@
   ],
   "retired": [
     {
-      "name": "slack",
-      "use": "slack-mcp",
-      "why": "The token-based Slack plugin is retired: Slack (MCP) does the same mentions with a browser login and no token, and gives chats Slack to read too."
+      "name": "jira-versions",
+      "why": "The Jira versions plugin is retired: Clearsky reaches Jira through twg itself now, so chats change fix versions with `twg` and the Tasks board lists Jira's allowed moves without it."
     }
   ]
 }
