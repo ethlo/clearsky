@@ -245,6 +245,8 @@ test('the chat\'s folder is copied into the VM and back: your folder is the trut
   const m = mavenCacheSync({ ssh: 'ssh', cache: '/c/m2' });
   assert.equal(m.in.at(-2), '/c/m2/'); assert.ok(m.in.at(-1).startsWith('clearsky@127.0.0.1:/') && m.in.at(-1).endsWith('/.m2/repository/'));
   assert.ok(m.out.includes('--ignore-existing'));
+  // The sandbox's Maven writes the cache too: its failed-download marks never go into a VM.
+  for (const dir of [m.in, m.out]) assert.ok(dir.includes('--exclude=*.lastUpdated') && dir.includes('--exclude=resolver-status.properties'));
 
   const has = await new Promise((ok) => execFile('rsync', ['--version'], (e) => ok(!e)));
   if (!has) { t.skip('no rsync here'); return; }
