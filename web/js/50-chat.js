@@ -321,7 +321,7 @@ async function drawVm() {
         ${c.state === 'running' && (c.cpu || c.mem) ? `<em>${esc([c.cpu, (c.mem || '').split(' / ')[0]].filter(Boolean).join(' · '))}</em>` : `<em>${esc(c.status || c.state)}</em>`}
         ${c.ports ? `<small>${esc(c.ports.replace(/0\.0\.0\.0:|\[::\]:/g, '').split(', ').filter((x, i, a) => a.indexOf(x) === i).join(', '))}</small>` : ''}</div>`).join('')
     : `<div class="vm-empty">${on ? 'No containers yet' : qd ? 'Starts when it\'s this chat\'s turn' : 'Starts on the next vm command'}</div>`;
-  const box = `<div class="vm-box"><div class="vm-box-h">${icon('source', 13)} ${v.vcpus} vCPUs · ${sys}${v.diskBytes ? ` · disk ${gb(v.diskBytes / 1048576)}` : ''}</div>
+  const box = `<div class="vm-box"><div class="vm-box-h">${icon('source', 13)} ${v.vcpus} vCPUs · ${sys}${v.diskBytes ? ` · disk ${gb(v.diskBytes / 1048576)}${v.diskGb ? ` of ${v.diskGb} GB` : ''}` : ''}</div>
     <div class="vm-lbl">Docker</div>${ctrs}${vmPortsHtml(id, v)}</div>`;
   // The hosts it can reach, grouped by what they're for.
   const GROUPS = [['Docker', /docker/], ['Maven', /maven|gradle|jfrog|sonatype/], ['GitHub', /github/], ['Ubuntu', /ubuntu/]];
