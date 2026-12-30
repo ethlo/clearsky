@@ -556,3 +556,16 @@ test('the forwarder tells which host each request through it is for', async () =
   assert.deepEqual(seen, ['sso.example.test:443']);
   fwd.close(); upstream.close();
 });
+
+test('vmDiskGb: 30 GB by default and at least, whole GB, capped', () => {
+  assert.equal(vmMod.vmDiskGb({}), 30);
+  assert.equal(vmMod.vmDiskGb({ AGENT_VM_DISK_GB: '' }), 30);
+  assert.equal(vmMod.vmDiskGb({ AGENT_VM_DISK_GB: '80' }), 80);
+  assert.equal(vmMod.vmDiskGb({ AGENT_VM_DISK_GB: '10' }), 30);
+  assert.equal(vmMod.vmDiskGb({ AGENT_VM_DISK_GB: '99999' }), 2000);
+  assert.equal(vmMod.vmDiskGb({ AGENT_VM_DISK_GB: 'big' }), 30);
+});
+
+test('GROW_ROOT is valid sh', async () => {
+  await new Promise((ok, fail) => execFile('sh', ['-n', '-c', vmMod.GROW_ROOT], (e) => (e ? fail(e) : ok())));
+});

@@ -128,7 +128,7 @@ function renderVms(quick) {
       <header><span class="vm-st s-${on ? 'running' : esc(v.state)}"><i></i>${esc({ busy: 'Building', idle: 'Idle', starting: 'Starting', off: 'Stopped' }[st] || st)}</span>
         <a href="#copilot" class="vms-chat" data-chat="${esc(v.chat)}" title="Open this chat">${esc(v.title || 'Untitled chat')}</a>
         <button class="chip" data-vm-stop="${esc(v.chat)}" type="button" title="Stop this chat's VM; its next vm command starts a fresh one">Stop</button></header>
-      <div class="vms-sub"><span class="vms-cwd">${icon('folder', 12)} ${esc(v.cwd)}</span> · ${v.vcpus} vCPUs · ${gbOf(v.memMb)}${v.startedAt ? ` · up ${mins(v.startedAt)}` : ''} · ${v.commands} run${v.commands === 1 ? '' : 's'}${v.diskBytes ? ` · disk ${gbOf(v.diskBytes / 1048576)}` : ''}</div>
+      <div class="vms-sub"><span class="vms-cwd">${icon('folder', 12)} ${esc(v.cwd)}</span> · ${v.vcpus} vCPUs · ${gbOf(v.memMb)}${v.startedAt ? ` · up ${mins(v.startedAt)}` : ''} · ${v.commands} run${v.commands === 1 ? '' : 's'}${v.diskBytes ? ` · disk ${gbOf(v.diskBytes / 1048576)}${v.diskGb ? ` of ${v.diskGb} GB` : ''}` : ''}</div>
       <div class="vms-meters">${meter(s?.cpuPct, `CPU ${s?.cpuPct != null ? `${s.cpuPct}%` : '…'}`, `Of the VM's ${v.vcpus} vCPUs, since the last look`)}
         ${meter(memPct, `Memory ${s ? `${gbOf(s.memUsedMb)} of ${gbOf(s.memTotalMb)}` : '…'}`, 'Used in the VM, as its free -m says')}</div>
       ${v.containers.length ? `<table class="vms-ctrs"><thead><tr><th>Container <span class="muted">${live} running</span></th><th>Image</th><th class="vms-num">CPU</th><th class="vms-num">Memory</th><th>State</th></tr></thead>
