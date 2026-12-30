@@ -32,8 +32,8 @@ Each chat that runs `vm` gets a virtual machine of its own (QEMU with KVM, no ad
 
 - **Fast to start.** The VM image is prepared once, and a booted VM is saved. After that, a chat's VM resumes from the saved one in about a second, on a disk of its own that is deleted when it stops.
 - **What it sees.** It gets a copy of the chat's repo, copied in before each command and back after. It also gets your JDKs and your Maven repository, read only. Nothing else from your machine is in there.
-- **How long it lives.** It stops after 30 idle minutes, or when the chat closes. Its containers go with it.
-- **Taking turns.** Settings → Agent → VMs at the same time decides how many run at once (one by default). Another chat's `vm` command waits in line and says so. A VM with nothing running gives its place up to the next chat.
+- **How long it lives.** It keeps running, with its containers, volumes and background jobs, when the chat's agent closes and when Clearsky restarts or crashes: the next Clearsky picks it up again. It stops when you stop it, or after 30 idle minutes when it holds no containers or volumes. While Clearsky is down the VM still can't reach anything: its only way out goes through Clearsky.
+- **Taking turns.** Settings → Agent → VMs at the same time decides how many run at once (one by default). Another chat's `vm` command waits in line and says so. A VM with nothing running and no containers or volumes gives its place up to the next chat; one that holds containers keeps its place until it's stopped.
 
 ![A vm command: Clearsky checks the chat, resumes its VM, copies images and the repo in, runs the command, streams the output back and copies the results back](vm-command.svg)
 

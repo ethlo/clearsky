@@ -26,7 +26,7 @@ test('a second chat waits while the first one builds, and starts when it ends', 
   const pb = q.enter(b, { evict: () => evicted.push('b'), notify: (n) => told.push(n) });
   assert.equal(await state(pb), 'waiting');
   assert.equal(q.position(b), 1);
-  assert.deepEqual(told, [{ position: 1, waiting: 1, limit: 1 }]);
+  assert.deepEqual(told, [{ position: 1, waiting: 1, limit: 1, kept: 0 }]);
   assert.deepEqual(q.view(b), { limit: 1, running: 1, waiting: 1, position: 1 });
   // The first chat's own next command doesn't wait behind anyone.
   await q.enter(a);
@@ -114,4 +114,22 @@ test('the VMs view sees who has a place, whether it builds, and the line in orde
 test('a free place is no wait: only a chat that was told its place in line has waited', async () => {
   const q = new VmQueue({ limit: () => 1 });
   assert.equal((await q.enter({})).waited, false);
+});
+
+test('a VM that holds containers keeps its place: the next chat waits until it is stopped', async () => {
+  const q = new VmQueue({ limit: () => 1 });
+  const evicted = [], told = [];
+  let holds = true;
+  const a = {}, b = {};
+  await q.enter(a, { evict: () => { evicted.push('a'); q.drop(a); }, keep: () => holds });
+  q.leave(a); // nothing runs in it, but it has containers
+  const pb = q.enter(b, { notify: (n) => told.push(n) });
+  assert.equal(await state(pb), 'waiting');
+  assert.deepEqual(evicted, []);
+  assert.equal(told[0].kept, 1);
+  // Its containers gone (or it is stopped): the place goes on.
+  holds = false;
+  q.pump();
+  assert.equal(await state(pb), 'in');
+  assert.deepEqual(evicted, ['a']);
 });
