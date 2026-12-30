@@ -1808,7 +1808,7 @@ function sendNow(q) {
   setTimeout(async () => {
     if (chat.session !== id || !chat.stop || chat.queued[0] !== q) return;
     q.el.querySelector('.queued').textContent = `Sending now: ${agentNow()} didn\'t stop, restarting it on this conversation`;
-    await post('/api/chat/close', { chat: id }).catch(() => {});
+    await post('/api/chat/close', { chat: id, restart: true }).catch(() => {});
     chat.stop?.();
   }, 8000);
 }
@@ -1966,7 +1966,7 @@ $('#cp-restart').onclick = async () => {
   if (chat.stop && !confirm(`${agentNow()} is working in this chat. Stop it and restart?`)) return;
   const id = chat.session;
   if (chat.stop) chat.stop();
-  await post('/api/chat/close', { chat: id }).catch(() => {});
+  await post('/api/chat/close', { chat: id, restart: true }).catch(() => {});
   addMsg('cp', `<div class="tool"><span>${icon('refresh', 13)}</span>${agentNow()} restarted. Your next message continues this conversation.</div>`);
   drawInfo(true);
 };

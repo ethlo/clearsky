@@ -19,8 +19,11 @@ RestartSec=2
 # Clearsky pings this while it is well (lib/health.mjs); a hung server is restarted.
 WatchdogSec=120
 NotifyAccess=all
-# SIGTERM gets a clean stop: agents, VMs and the sandbox proxy first.
+# SIGTERM gets a clean stop: agents and the sandbox proxy first.
 TimeoutStopSec=20
+# Only Clearsky itself is stopped: chats' VMs (QEMU, with their containers and background jobs)
+# keep running, and the Clearsky that starts next picks them up again.
+KillMode=process
 
 [Install]
 WantedBy=default.target
